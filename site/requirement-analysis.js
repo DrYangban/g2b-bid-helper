@@ -1,13 +1,14 @@
 import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=5b1";
-import { extractAttachment, maxAttachmentBytes, supportedAttachmentFormats, reasonLabels } from "./attachment-preview.js?v=5b1";
+import { extractAttachment, maxAttachmentBytes, supportedAttachmentFormats, reasonLabels } from "./attachment-preview.js?v=8";
 import { autoFactCategories, excludedAttachmentName, excludedAttachmentText, factLocation,
-  isConversion, maxFactFiles, maxFactRows, pairedOriginal, publicFact } from "./ai-facts.js";
+  isConversion, maxFactFiles, maxFactRows, pairedOriginal, publicFact } from "./ai-facts.js?v=8";
 
 const priorities = ["공고문", "제안요청서", "과업지시서"];
 const maxDocuments = 3;
 const maxTotalBytes = 24 * 1024 * 1024;
 const metadataOnlyWarnings = new Set(["pdf_layout", "table_linear", "body_only"]);
-let engine;
+let engine, publicEngine;
+const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=8", import.meta.url), { type: "module" });
 
 function candidates(files) {
   const core = files.filter((item) => priorities.includes(item.category));
@@ -103,17 +104,17 @@ export async function readApprovedAttachment(notice, approved, budget, signal) {
 function classify(documents, parent, separate = false) {
   return new Promise((resolve, reject) => {
     parent.throwIfAborted();
-    const launch = () => new Worker(new URL("./requirement-rules-worker.js?v=7b1", import.meta.url), { type: "module" });
-    const worker = separate ? launch() : (engine ??= launch());
+    const worker = separate ? (publicEngine ??= makeEngine()) : (engine ??= makeEngine());
     const time = timeBox(parent, 28_000, "rules_timeout");
     const finish = (error, value) => {
       time.signal.removeEventListener("abort", abort);
       time.close();
       worker.onmessage = null;
       worker.onerror = null;
-      if (separate || error) {
+      if (error) {
         worker.terminate();
-        if (!separate) engine = undefined;
+        if (separate) publicEngine = undefined;
+        else engine = undefined;
       }
       if (error) reject(error);
       else resolve(value);
@@ -139,6 +140,7 @@ export async function analyzeNotice(notice, signal, progress) {
 }
 
 export async function analyzePublicNotice(notice, signal, progress) {
+  progress("attachments");
   const files = (await loadAttachments(notice)).filter(file => autoFactCategories.includes(file.category) &&
     ["pdf","hwp","hwpx","docx"].includes(file.format) && officialAttachmentUrl(file.sourceUrl)).slice(0,24);
   signal.throwIfAborted();
@@ -153,12 +155,20 @@ export async function analyzePublicNotice(notice, signal, progress) {
     }
   }
   if (!selected.length) throw Error("no_public_files");
+  if (!publicEngine) {
+    publicEngine = makeEngine();
+    publicEngine.postMessage({warm:true});
+  }
   const outcome = await analyzeFiles(selected, files.length - selected.length, download, signal, progress, false, true);
   if (!outcome.facts?.length) throw Error(outcome.reason ?? "no_public_facts");
   return {
     notice: notice.noticeId + ":" + notice.revision,
-    files: selected.map(({sourceUrl}, index) => [sourceUrl, outcome.documents[index].state.status === "failed" ?
-      outcome.documents[index].state.reason === "restricted" ? "restricted" : "unreadable" : outcome.documents[index].state.status]),
+    files: selected.map(({sourceUrl}, index) => {
+      const {state, digest} = outcome.documents[index];
+      const row = [sourceUrl, state.status === "failed" ? state.reason === "restricted" ? "restricted" : "unreadable" : state.status];
+      if (digest && (state.status === "success" || state.status === "partial")) row.push(digest);
+      return row;
+    }),
     facts: outcome.facts,
   };
 }
@@ -196,7 +206,7 @@ function supplementalFacts(parts, doc) {
   return rows;
 }
 
-function reportFacts(fieldGroups, files, documents, extracts) {
+export function reportFacts(fieldGroups, files, documents, extracts) {
   const merged = new Map();
   const findings = [...fieldGroups.flatMap((fields,doc) => Object.values(fields).filter(field => field.status === "found")
     .flatMap(field => field.findings.map(item => ({...item,at:item.at.map(at => ({...at,doc}))})))),
@@ -225,7 +235,38 @@ function reportFacts(fieldGroups, files, documents, extracts) {
   const single = new Set(["budget","estimate","base","duration","dateRange","endDate","proposalDeadline","bidDeadline","opening","joint","subcontract"]);
   const counts = new Map();
   for (const [type] of rows) counts.set(type,(counts.get(type) ?? 0)+1);
-  return rows.filter(([type]) => !single.has(type) || counts.get(type) === 1).slice(0,maxFactRows);
+  const groups = new Map();
+  const stronger = { certificate:["licenseRequired"], qualification:["eligibilityRule"], region:["regionRequired"],
+    companySize:["companyRequired"], document:["requiredDocument","conditionalDocument","optionalDocument"] };
+  const kinds = new Set(rows.map(([type,value]) => JSON.stringify([type,value])));
+  const has = (type,value) => kinds.has(JSON.stringify([type,value]));
+  const hasTasks = rows.some(([type]) => type === "task");
+  for (const row of rows) {
+    const [type,value] = row;
+    if (single.has(type) && counts.get(type) !== 1 ||
+        stronger[type]?.some(kind => has(kind,value)) ||
+        type === "topic" && hasTasks ||
+        type === "certificate" && value === "small" && (has("companyRequired","sme") || has("companyRequired","smeWide")) ||
+        type === "conditionalDocument" && has("requiredDocument",value) ||
+        type === "industryCode" && (has("industryAlternative","video") && ["3244","3230"].includes(value) ||
+          has("industryRegistration","cleaning1162") && value === "1162" ||
+          has("industryRegistration","software1468") && value === "1468")) continue;
+    const fact = publicFact(type,value);
+    if (!groups.has(fact.section)) groups.set(fact.section, []);
+    groups.get(fact.section).push(row);
+  }
+  for (const entries of groups.values()) entries.sort((left,right) => {
+    const weight = ([type,value]) => ({required:2, exception:2, conditional:1, optional:1})[publicFact(type,value).forceType] ?? 0;
+    return weight(right)-weight(left);
+  });
+  const balanced = [];
+  const longest = Math.max(0, ...Array.from(groups.values(), group => group.length));
+  for (let index = 0; index < longest && balanced.length < maxFactRows; index++) {
+    for (const entries of groups.values()) {
+      if (entries[index] && balanced.length < maxFactRows) balanced.push(entries[index]);
+    }
+  }
+  return balanced;
 }
 
 export async function analyzeUploaded(files, signal, progress) {
@@ -246,7 +287,7 @@ async function analyzeFiles(selected, omitted, readBuffer, signal, progress, man
   const documents = selected.map(({ filename, format, category, sourceUrl }) => ({ filename, format, category, sourceUrl }));
   const extracts = selected.map(() => ({ parts: [] }));
   const budget = { remaining: maxTotalBytes };
-  const readTime = timeBox(signal, 40_000, "extraction_timeout");
+  const readTime = timeBox(signal, publicOnly ? 33_000 : 40_000, "extraction_timeout");
   let next = 0;
   let completed = 0;
 
@@ -263,7 +304,11 @@ async function analyzeFiles(selected, omitted, readBuffer, signal, progress, man
         downloaded = !manual;
         phase = "read";
         progress("read", item.filename, completed, selected.length);
-        const extracted = await extractAttachment(buffer, item.format, readTime.signal, true);
+        if (publicOnly) {
+          const digest = await crypto.subtle.digest("SHA-256", buffer);
+          document.digest = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2,"0")).join("");
+        }
+        const extracted = await extractAttachment(buffer, item.format, readTime.signal, true, publicOnly);
         buffer = undefined;
         if (publicOnly && extracted.parts.some(({text}) => excludedAttachmentText.test(text) ||
             excludedAttachmentText.test(text.replace(/\s+/gu," ")))) {
@@ -297,7 +342,10 @@ async function analyzeFiles(selected, omitted, readBuffer, signal, progress, man
   }
   signal.throwIfAborted();
   const base = { documents, omitted, browser: true, manual };
-  if (documents.every((item) => !item.state.units)) return { ...base, status: "failed" };
+  if (documents.every((item) => !item.state.units)) {
+    const reasons = new Set(documents.map(item => item.state.reason));
+    return { ...base, status: "failed", reason:reasons.size === 1 ? [...reasons][0] : "no_readable_files" };
+  }
   progress("rules", "", completed, selected.length);
   try {
     const fields = await classify(extracts, signal, publicOnly);

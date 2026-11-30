@@ -67,7 +67,36 @@ function previewBuilder(analysis) {
   };
 }
 
-function pdfPreview(buffer, result, signal, pageLimit) {
+function pdfLines(items) {
+  return items.map(item => (item.str ?? "") + (item.hasEOL ? "\n" : " ")).join("");
+}
+
+export function publicPdfText(content, pageWidth, pageHeight) {
+  if (pageWidth < pageHeight * 1.15) return pdfLines(content.items);
+  const items = content.items.filter(item => item.str?.trim() && item.transform && item.width > 0);
+  // Reorder only clear, landscape two-column pages. Preserve ordinary table flow.
+  for (const fraction of [0.50, 0.48, 0.52]) {
+    const divider = pageWidth * fraction;
+    const left = [], right = [], spanning = [];
+    for (const item of items) {
+      const x = item.transform[4];
+      if (x + item.width < divider - 3) left.push(item);
+      else if (x > divider + 3) right.push(item);
+      else spanning.push(item);
+    }
+    const lines = group => new Set(group.map(item => Math.round(item.transform[5]/3)));
+    const l = lines(left), r = lines(right);
+    const overlap = [...l].filter(y => r.has(y)).length;
+    const clearGutter = spanning.length <= 2 && l.size >= 10 && r.size >= 10 &&
+      overlap >= Math.min(l.size,r.size) * 0.50;
+    if (clearGutter) {
+      return pdfLines(spanning) + "\n" + pdfLines(left) + "\n\n[열 구분]\n\n" + pdfLines(right);
+    }
+  }
+  return pdfLines(content.items);
+}
+
+function pdfPreview(buffer, result, signal, pageLimit, publicAnalysis) {
   return (async () => {
     const { getDocument, GlobalWorkerOptions } = await import("./vendor/pdfjs/pdf.min.mjs");
     signal?.throwIfAborted();
@@ -90,15 +119,17 @@ function pdfPreview(buffer, result, signal, pageLimit) {
       result.warnings.add("pdf_layout");
       if (pdf.numPages > pageLimit) result.warnings.add("page_limit");
       for (let page = 1; page <= Math.min(pdf.numPages, pageLimit); page++) {
-        let content;
+        let text;
         try {
-          content = await (await pdf.getPage(page)).getTextContent();
+          const pdfPage = await pdf.getPage(page);
+          const content = await pdfPage.getTextContent();
+          const {width,height} = pdfPage.getViewport({scale:1});
+          text = publicAnalysis ? publicPdfText(content,width,height) : pdfLines(content.items);
         } catch (error) {
           if (signal?.aborted || timedOut) throw error;
           result.warnings.add("unreadable_page");
           continue;
         }
-        const text = content.items.map((item) => (item.str ?? "") + (item.hasEOL ? "\n" : " ")).join("");
         if (!text.trim()) result.warnings.add("page_without_text");
         if (!result.add(text, { page })) break;
       }
@@ -188,14 +219,14 @@ function txtPreview(buffer, result) {
   }
 }
 
-export async function extractAttachment(buffer, format, signal, analysis = false) {
+export async function extractAttachment(buffer, format, signal, analysis = false, publicAnalysis = false) {
   if (!supportedAttachmentFormats.includes(format)) throw Error("unsupported");
   if (buffer.byteLength > maxAttachmentBytes) throw Error("file_limit");
   signal?.throwIfAborted();
   const result = previewBuilder(analysis);
   if (format === "pdf") {
     if (!new TextDecoder().decode(buffer.slice(0, 1024)).includes("%PDF-")) throw Error("wrong_format");
-    await pdfPreview(buffer, result, signal, analysis ? 60 : 20);
+    await pdfPreview(buffer, result, signal, analysis ? 60 : 20, publicAnalysis);
   } else if (format === "txt") {
     txtPreview(buffer, result);
   } else {

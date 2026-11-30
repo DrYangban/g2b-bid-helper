@@ -1,7 +1,7 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
 import { reasonLabels } from "./attachment-preview.js?v=5b1";
-import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=7b1";
+import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=8";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
 
 const service = "https://g2b-bid-helper-ai.kupaksa.workers.dev";
@@ -26,15 +26,23 @@ const errors = {
   invalid_model_report: "Gemini 보고서 형식을 검증할 수 없습니다.",
   model_incomplete: "Gemini 응답이 끝까지 생성되지 않았습니다.",
   gemini_unavailable: "Gemini 분석 응답을 받지 못했습니다.",
+  gemini_timeout: "Gemini가 제한 시간 안에 보고서를 만들지 못했습니다. 잠시 뒤 다시 시도할 수 있습니다.",
+  gemini_access_denied: "Google 모델 인증을 확인해야 합니다. 현재 운영 설정을 점검해야 다시 분석할 수 있습니다.",
+  gemini_request_rejected: "Google이 분석 요청을 처리하지 않았습니다. 현재 운영 설정을 점검해야 합니다.",
+  extraction_timeout: "첨부 읽기가 제한 시간 안에 끝나지 않았습니다. 다시 시도하거나 원본을 열어 확인할 수 있습니다.",
+  rules_timeout: "브라우저의 사실 추출이 제한 시간 안에 끝나지 않았습니다.",
+  request_timeout: "분석 서버 응답이 늦습니다. 다시 시도할 수 있습니다.",
   service_unavailable: "AI 분석 서버에 연결할 수 없습니다. 필요 요건 확인을 이용할 수 있습니다.",
   no_public_files: "현재 공개 목록에서 분석할 수 있는 첨부를 확인하지 못했습니다.",
+  no_readable_files: "공개 첨부를 읽지 못했습니다. 파일 형식과 원본 첨부 상태를 확인하세요.",
+  restricted: "이용 제한이 표시된 첨부만 있어 외부 분석용 사실을 보내지 않았습니다.",
   no_public_facts: "문서를 확인했지만 전송할 수 있는 공개 사실 항목을 추출하지 못했습니다.",
   public_index_unavailable: "공개 첨부 목록을 잠시 불러올 수 없습니다.",
   attachment_index_unavailable: "공고와 일치하는 첨부 목록을 불러올 수 없습니다.",
   rules_unavailable: "브라우저의 공개 사실 추출기를 불러올 수 없습니다.",
   input_limit: "허용된 발췌 크기 한도를 넘었습니다.",
 };
-const itemLabels = { required:"필수", optional:"선택", conditional:"조건부", information:"참고" };
+const itemLabels = { required:"필수", optional:"선택", conditional:"조건부", information:"참고", exception:"예외" };
 let selection;
 let active;
 let sessionCode;
@@ -52,10 +60,17 @@ async function request(path, options = {}) {
     response = await fetch(service + path, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", ...options });
     value = await response.json();
   } catch {
-    options.signal?.throwIfAborted();
+    if (options.signal?.aborted) {
+      if (options.signal.reason?.name === "TimeoutError") throw Error("request_timeout");
+      options.signal.throwIfAborted();
+    }
     throw Error("service_unavailable");
   }
-  if (!response.ok) throw Error(value.error ?? "service_unavailable");
+  if (!response.ok) {
+    const error = Error(value.error ?? "service_unavailable");
+    error.retryAfter = Number(response.headers.get("Retry-After")) || 0;
+    throw error;
+  }
   return value;
 }
 
@@ -64,7 +79,7 @@ function locationLabel(location) {
     location?.paragraph && "문단 " + location.paragraph, location?.line && location.line + "번째 줄"].filter(Boolean).join(" · ");
 }
 
-function render(result, unavailable) {
+function render(result, unavailable, timing) {
   body.replaceChildren();
   const overview = el("p", result.publicFacts ?
     (result.mode === "verified" ? "이 공고의 공개 사실을 바탕으로 Gemini가 생성했고, 확인을 마친 요약입니다." :
@@ -74,6 +89,16 @@ function render(result, unavailable) {
     "Gemini의 기존 결과를 다시 열었습니다." : "이번 요청에서 Gemini가 생성한 보고서입니다.");
   overview.className = "form-note";
   body.append(overview);
+  if (timing && result.automatic) {
+    const seconds = ms => (ms / 1_000).toFixed(1) + "초";
+    const performanceDetails = el("details");
+    performanceDetails.append(el("summary","단계별 처리 시간"));
+    performanceDetails.append(el("p", "첨부 목록 확인 " + seconds(timing.approval) +
+      " · 첨부 다운로드·읽기 " + seconds(timing.read) + " · 사실 추출 " + seconds(timing.rules) +
+      " · 분석 서버 응답 " + seconds(timing.server) + " (Gemini " + seconds(result.modelMilliseconds ?? 0) +
+      ", 이번 요청 " + (result.providerCalls ?? (result.mode === "reused" ? 0 : 1)) + "회)"));
+    body.append(performanceDetails);
+  }
   if (result.partial || unavailable.length) {
     body.append(el("p", result.publicFacts ?
       "일부 범위 분석 · 확인된 공개 사실만 사용했습니다. 미확인 자격·예외·과업 조건은 원본에서 확인하세요." : result.synthetic ?
@@ -114,7 +139,7 @@ function render(result, unavailable) {
     for (const item of items) {
       const claim = el("div");
       claim.className = "ai-claim";
-      claim.append(el("p", (itemLabels[item.type] ?? "참고") + " · " + item.summary));
+      claim.append(el("p", (itemLabels[item.type] ?? "참고") + (item.structured ? " · 규칙으로 확인 · " : " · ") + item.summary));
       const details = el("details");
       details.append(el("summary", result.publicFacts ? "대조한 공개 항목과 출처" : "원문 근거"));
       const list = el("ul");
@@ -150,15 +175,25 @@ async function runAnalysis(context, controller) {
   const approved = [];
   const unavailable = [];
   let automaticPayload;
+  const timing = {approval:context.approvalMilliseconds ?? 0,read:0,rules:0,server:0};
   if (approval.automatic) {
     try {
-      automaticPayload = await analyzePublicNotice(notice, signal, (stage, filename) => {
-        if (!current()) return;
-        status.textContent = stage === "rules" ? "브라우저에서 공개 사실을 추출하고 있습니다…" :
-          "공개 첨부 읽는 중 · " + filename;
-      });
+      if (context.prepared?.expires > Date.now()) {
+        automaticPayload = context.prepared.payload;
+        Object.assign(timing, context.prepared.timing);
+      } else {
+        const started = performance.now();
+        automaticPayload = await analyzePublicNotice(notice, signal, (stage, filename, count, total) => {
+          if (!current()) return;
+          if (stage === "rules") timing.read = performance.now()-started;
+          if (stage === "attachments") status.textContent = "1/4 · 공개 첨부파일 목록 확인 중";
+          else if (stage === "rules") status.textContent = "3/4 · 문서에서 공개 사실과 근거 위치 추출 중";
+          else status.textContent = "2/4 · 첨부 다운로드 및 읽기 " + count + "/" + total + " · " + filename;
+        });
+        timing.rules = Math.max(0,performance.now()-started-timing.read);
+      }
     } catch (error) {
-      if (current()) status.textContent = errors[error.message] ?? "공개 문서에서 분석용 사실을 읽지 못했습니다.";
+      if (current()) showFailure(context, controller, error);
       return;
     }
   }
@@ -183,17 +218,21 @@ async function runAnalysis(context, controller) {
     body.replaceChildren(list);
     return;
   }
-  status.textContent = approval.publicFacts ? "대조한 공개 사실을 Gemini로 정리하고 있습니다…" : "승인된 발췌를 Gemini로 분석하고 있습니다…";
+  status.textContent = approval.automatic ? "4/4 · Gemini 요약 요청 또는 저장 결과 확인 중" :
+    approval.publicFacts ? "대조한 공개 사실을 Gemini로 정리하고 있습니다…" : "승인된 발췌를 Gemini로 분석하고 있습니다…";
+  const started = performance.now();
   try {
     const result = await request("/v1/analyze", {
       method: "POST",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(64_000)]),
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionCode },
       body: JSON.stringify(automaticPayload ?? (approval.publicFacts ? { notice: key } : { notice: key, documents: approved })),
     });
     if (!current()) return;
     status.textContent = result.partial || unavailable.length ? "AI 일부 분석" : "AI 분석 결과";
-    render(result, unavailable);
+    timing.server = performance.now()-started;
+    context.prepared = undefined;
+    render(result, unavailable, timing);
   } catch (error) {
     if (!current()) return;
     if (error.message === "access_required") {
@@ -201,10 +240,53 @@ async function runAnalysis(context, controller) {
       accessForm.hidden = false;
       accessInput.focus();
     }
-    status.textContent = errors[error.message] ?? errors.service_unavailable;
+    if (automaticPayload && ["busy","minute_limit","gemini_limit"].includes(error.message) && error.retryAfter <= 120) {
+      context.prepared ??= {payload:automaticPayload,timing:{...timing},expires:Date.now()+120_000};
+    }
+    showFailure(context, controller, error);
   } finally {
     approved.length = 0;
   }
+}
+
+function showFailure(context, controller, error) {
+  const retryable = ["busy","minute_limit","gemini_limit","public_index_unavailable","attachment_index_unavailable",
+    "rules_timeout","extraction_timeout","gemini_timeout","gemini_unavailable","gemini_network_error","gemini_connection_failed",
+    "request_timeout","service_unavailable","download_timeout","cors_network","http_error"].includes(error.message);
+  const known = errors[error.message] ?? reasonLabels[error.message] ?? (retryable ? errors.service_unavailable :
+    "문서에서 Gemini에 보낼 수 있는 사실을 확인하지 못했습니다. 필요 요건 확인에서 원본을 검토할 수 있습니다.");
+  const delay = error.retryAfter ?? 0;
+  status.textContent = known + (delay ? " 약 " + delay + "초 후 다시 시도할 수 있습니다." : "");
+  if (!retryable || delay > 120) return;
+  const button = el("button", "다시 시도");
+  button.type = "button";
+  const availableAt = Date.now()+delay*1_000;
+  button.disabled = delay > 0;
+  if (delay) {
+    const update = () => {
+      const left = Math.ceil((availableAt-Date.now())/1_000);
+      button.disabled = left > 0;
+      button.textContent = left > 0 ? "다시 시도 (" + left + "초)" : "다시 시도";
+      if (left <= 0) stop();
+    };
+    const timer = setInterval(update, 250);
+    const stop = () => {
+      clearInterval(timer);
+      controller.signal.removeEventListener("abort",stop);
+    };
+    controller.signal.addEventListener("abort",stop,{once:true});
+    update();
+  }
+  button.addEventListener("click", () => {
+    body.replaceChildren();
+    if (!context.approval) {
+      void open(context.notice);
+      return;
+    }
+    controller.abort();
+    void runAnalysis(context, active = new AbortController());
+  }, {once:true});
+  body.replaceChildren(button);
 }
 
 async function open(notice) {
@@ -218,6 +300,7 @@ async function open(notice) {
   accessInput.value = "";
   status.textContent = "공개 첨부의 분석 범위를 확인하는 중입니다…";
   if (!dialog.open) dialog.showModal();
+  const approvalStarted = performance.now();
   try {
     const approval = await request("/v1/approval?" + new URLSearchParams({ notice: key, public: "1" }), {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]),
@@ -228,7 +311,7 @@ async function open(notice) {
       render(approval.report, []);
       return;
     }
-    selection = { notice, key, approval };
+    selection = { notice, key, approval, approvalMilliseconds:performance.now()-approvalStarted };
     if (sessionCode) await runAnalysis(selection, controller);
     else {
       accessForm.hidden = false;
@@ -239,7 +322,7 @@ async function open(notice) {
     }
   } catch (error) {
     if (active === controller && dialog.open) {
-      status.textContent = errors[error.message] ?? errors.service_unavailable;
+      showFailure({notice}, controller, error);
     }
   }
 }
