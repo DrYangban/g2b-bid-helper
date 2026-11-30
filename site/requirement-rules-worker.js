@@ -4,7 +4,7 @@ let runtime;
 
 async function prepareRuntime() {
   const indexURL = new URL("./vendor/pyodide-314.0.8/", import.meta.url).href;
-  const response = await fetch(new URL("./requirement_rules.py?v=8", import.meta.url));
+  const response = await fetch(new URL("./requirement_rules.py?v=8b", import.meta.url));
   if (!response.ok) throw Error("rules_unavailable");
   const source = await response.text();
   const python = await loadPyodide({ indexURL, stdout: () => {}, stderr: () => {} });

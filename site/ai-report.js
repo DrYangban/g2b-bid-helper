@@ -1,7 +1,7 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
 import { reasonLabels } from "./attachment-preview.js?v=5b1";
-import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=8";
+import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=8b";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
 
 const service = "https://g2b-bid-helper-ai.kupaksa.workers.dev";

@@ -8,7 +8,7 @@ const maxDocuments = 3;
 const maxTotalBytes = 24 * 1024 * 1024;
 const metadataOnlyWarnings = new Set(["pdf_layout", "table_linear", "body_only"]);
 let engine, publicEngine;
-const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=8", import.meta.url), { type: "module" });
+const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=8b", import.meta.url), { type: "module" });
 
 function candidates(files) {
   const core = files.filter((item) => priorities.includes(item.category));

@@ -1,9 +1,9 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
-import { mountRecommendations } from "./recommendation-view.js?v=8";
+import { mountRecommendations } from "./recommendation-view.js?v=8b";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=5b1";
 import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=5b1";
-import { aiReportButton } from "./ai-report.js?v=8";
+import { aiReportButton } from "./ai-report.js?v=8b";
 
 const fields = [
   ["공고명", "title"],
