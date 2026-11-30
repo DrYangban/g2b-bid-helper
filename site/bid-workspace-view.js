@@ -5,7 +5,7 @@ import { analyzePublicNotice } from "./requirement-analysis.js?v=9";
 import { addVerifiedAi, categories, dateTime, documentChecklist, documentEvidence, evaluateEligibility, latestNotices,
   noticeKey, noticeVersion, participation, preparationStates, progressOf, publishedEvidence, revisionWarning,
   statuses } from "./bid-workflow.js?v=9";
-import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=9";
+import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=9b";
 
 const byId = id => document.getElementById(id);
 const make = (tag,text = "",className = "") => {
@@ -71,6 +71,8 @@ export function mountWorkspace(getProfile, aiAction) {
   let active;
   let activeJob;
   const profileTag = () => getProfile().auditVersion ?? "";
+  const measurementKind = () => getProfile().company?.startsWith("[가상]") ?
+    "운영 브라우저 측정 · 가상 회사" : "운영 브라우저 측정";
   const message = text => {
     const storageNote = store.storageFailed ? " 브라우저 저장 공간에 기록하지 못해 새로고침하면 변경 내용이 사라질 수 있습니다." : "";
     (dialog.open ? status : byId("workspace-message")).textContent = text+storageNote;
@@ -87,7 +89,7 @@ export function mountWorkspace(getProfile, aiAction) {
 
   function countRow(state, evidence, checkDuration, review, localReuse) {
     state.kpis = {...state.kpis, time:Date.now(),eligibilityMs:checkDuration,conditions:review.rows.length,
-      ...review.counts,localReuse,geminiCalls:state.kpis.geminiCalls ?? 0};
+      ...review.counts,localReuse,kind:measurementKind(),geminiCalls:state.kpis.geminiCalls ?? 0};
     state.review = {counts:review.counts,overall:review.overall,profileTag:profileTag(),documentBased:evidence.facts.length > 0};
   }
 
@@ -168,7 +170,7 @@ export function mountWorkspace(getProfile, aiAction) {
       input.value = value ?? "";
       input.maxLength = property === "note" ? 1000 : 180;
       input.disabled = stale;
-      input.addEventListener("change",()=>{
+      input.addEventListener("input",()=>{
         editItem(notice,item.id,row=>{
           const next = input.value.trim();
           if (property === "note" || row.origin === "user") row[property] = next || (property === "title" ? row[property] : "");
@@ -178,8 +180,8 @@ export function mountWorkspace(getProfile, aiAction) {
             else row.edits[property] = next;
           }
         });
-        message("변경을 저장했습니다. 수정한 제목·기한·방법은 화면을 다시 열면 반영됩니다.");
       });
+      input.addEventListener("change",()=>message("변경을 저장했습니다. 수정한 제목·기한·방법은 화면을 다시 열면 반영됩니다."));
       wrap.append(input);
       return wrap;
     };

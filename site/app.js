@@ -1,6 +1,6 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
 import { mountRecommendations } from "./recommendation-view.js?v=9";
-import { mountWorkspace } from "./bid-workspace-view.js?v=9";
+import { mountWorkspace } from "./bid-workspace-view.js?v=9b";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=5b1";
 import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=9";

@@ -51,10 +51,6 @@ export function createWorkspaceStore(storage, now = () => Date.now()) {
   }
   return {
     get, update,
-    remove(notice) {
-      entries.delete(noticeKey(notice));
-      persist();
-    },
     currentEvidence(notice) {
       const record = get(notice);
       return record?.version === noticeVersion(notice) && record.evidence && now()-record.evidenceAt < day ?
@@ -72,7 +68,7 @@ export const kpiColumns = ["측정 구분","공고번호","차수","최근 측�
 
 export function kpiRows(records, now = Date.now, kind = "운영 브라우저 측정") {
   return records.map(({notice,kpis,started,completed})=> [
-    kind,notice.noticeId,notice.revision,kpis.time ? new Date(kpis.time).toISOString() : "",
+    kpis.kind ?? kind,notice.noticeId,notice.revision,kpis.time ? new Date(kpis.time).toISOString() : "",
     kpis.eligibilityMs,kpis.conditions,kpis.met,kpis.unmet,kpis.review,kpis.na,kpis.checklistMs,kpis.documents,
     kpis.geminiCalls,kpis.geminiReused === undefined ? "" : kpis.geminiReused ? "예" : "아니요",
     kpis.localReuse === undefined ? "" : kpis.localReuse ? "예" : "아니요",
