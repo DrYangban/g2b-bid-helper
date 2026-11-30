@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://g2b.go.kr https://www.g2b.go.kr https://g2b-bid-helper-ai.kupaksa.workers.dev; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="description" content="최근 3일 나라장터 용역 입찰공고를 찾고 CSV로 저장하세요.">
   <title>나라장터 AI 입찰 도우미</title>
-  <link rel="stylesheet" href="./styles.css?v=6b1">
-  <script src="./app.js?v=8b" type="module"></script>
+  <link rel="stylesheet" href="./styles.css?v=9">
+  <script src="./app.js?v=9" type="module"></script>
 </head>
 <body>
   <main class="layout">
@@ -20,6 +20,7 @@
     <nav class="view-nav" aria-label="공고 메뉴">
       <button id="search-view-button" type="button" aria-controls="search-view" aria-pressed="true">공고 검색</button>
       <button id="recommendation-view-button" type="button" aria-controls="recommendation-view" aria-pressed="false">맞춤 추천</button>
+      <button id="workspace-view-button" type="button" aria-controls="workspace-view" aria-pressed="false">입찰 관리</button>
     </nav>
 
     <section id="search-view" class="panel" aria-label="용역 입찰공고 검색 결과">
@@ -113,6 +114,39 @@
               <small>실적은 원문을 검토할 때 참고하는 메모로 저장됩니다.</small>
             </label>
           </div>
+          <details class="profile-audit">
+            <summary>참가 자격 비교용 정보</summary>
+            <p class="form-note">입력은 선택입니다. 증빙 날짜는 YYYY-MM-DD 형식입니다. 자동 비교는 입력값으로만 이루어집니다.</p>
+            <div class="form-grid two">
+              <label>기업 규모 및 유형
+                <select name="companyType"><option value="">선택 안 함</option><option value="micro">소상공인</option>
+                  <option value="small">소기업</option><option value="medium">중기업</option><option value="large">중견·대기업</option>
+                  <option value="nonprofit">비영리기관</option><option value="other">기타</option></select>
+              </label>
+              <label>등록 업종 코드 <input name="registrationCodes" maxlength="400" placeholder="예: 1468, 3230"></label>
+              <label>수행 가능한 사업 규모 상한 (원) <input name="capacity" inputmode="numeric" maxlength="20" placeholder="예: 300000000"></label>
+              <label>공동수급 검토 가능 여부 <select name="jointCapacity"><option value="">미입력</option>
+                <option value="yes">검토 가능</option><option value="no">단독 참여만 검토</option></select></label>
+              <label>면허·자격증 <textarea name="licenseRecords" rows="3" maxlength="3000" placeholder="위탁급식영업 신고 | 2025-01-01 | 무기한"></textarea>
+                <small>한 줄에 면허·자격명 | 발급일 | 만료일 또는 무기한</small></label>
+              <label>직접생산확인증명서 <textarea name="productionRecords" rows="3" maxlength="3000" placeholder="8111189901 | 2026-01-01 | 2027-12-31"></textarea>
+                <small>한 줄에 품목 코드 | 발급일 | 만료일</small></label>
+              <label>기업 규모 확인서 및 기타 인증서 <textarea name="certificateRecords" rows="3" maxlength="3000" placeholder="중소기업확인서 | 2026-04-01 | 2027-03-31"></textarea>
+                <small>한 줄에 증빙 이름 | 발급일 | 만료일. 발급일과 만료일 사이인지 입찰마감일 기준으로 비교합니다.</small></label>
+              <label>완료한 유사 사업 <textarea name="experienceRecords" rows="3" maxlength="3000" placeholder="정보시스템 유지보수 | 2025-12-01 | 실적 A"></textarea>
+                <small>한 줄에 업무 유형 | 완료일 | 중복되지 않는 식별 메모. 비교 유형은 정보시스템 유지보수, 영상 제작, 건물 청소, 학교급식, 교육 운영입니다.</small></label>
+              <label>전문인력 현황 <textarea name="personnelRecords" rows="3" maxlength="3000" placeholder="기술 인력 | 4 | 5"></textarea>
+                <small>한 줄에 역할 | 해당 인원 | 해당 인원 중 최소 경력(년). 역할은 기술 인력, 총괄 관리자, 조리종사원으로 적으세요.</small></label>
+              <label class="check-control"><input name="inventoryConfirmed" type="checkbox" value="yes"> 코드·면허·인증·직접생산 목록을 빠짐없이 입력함</label>
+            </div>
+          </details>
+          <div class="profile-actions">
+            <label>시연용 가상 회사 <select id="demo-company"><option value="">선택하세요</option><option value="it">IT</option>
+              <option value="content">콘텐츠·마케팅</option><option value="education">교육</option>
+              <option value="facility">시설관리</option><option value="food">급식</option></select></label>
+            <button id="apply-demo-company" type="button">가상 프로필 적용</button>
+            <p class="form-note">시연용 회사는 실제 기업이 아닙니다. 적용하면 현재 프로필을 교체합니다.</p>
+          </div>
           <div class="profile-actions">
             <p id="profile-save-status" class="form-note" role="status"></p>
             <button id="reset-profile" type="button">프로필 삭제 및 초기화</button>
@@ -162,6 +196,26 @@
         <button id="requirement-manual-run" type="button">선택한 파일 분석</button>
       </details>
     </dialog>
+    <section id="workspace-view" class="panel workspace-panel" aria-labelledby="workspace-title" hidden>
+      <div class="results-header">
+        <h2 id="workspace-title">입찰 관리</h2>
+        <button id="workspace-kpi" type="button">KPI CSV 저장</button>
+      </div>
+      <p class="form-note">관심 공고와 준비 현황은 이 브라우저에 저장됩니다. 공고번호와 차수가 같은 기록을 다시 열 수 있습니다.</p>
+      <p id="workspace-message" role="status" class="form-note"></p>
+      <div id="workspace-list"></div>
+    </section>
+
+    <dialog id="workspace-dialog" class="attachment-dialog requirement-dialog" aria-labelledby="workspace-dialog-title">
+      <div class="attachment-dialog-header">
+        <h2 id="workspace-dialog-title">우리 회사 참가 자격 확인</h2>
+        <button id="workspace-close" type="button">닫기</button>
+      </div>
+      <p id="workspace-notice" class="requirement-notice-title"></p>
+      <p id="workspace-status" class="requirement-status" role="status"></p>
+      <div id="workspace-body"></div>
+    </dialog>
+
     <dialog id="ai-report-dialog" class="attachment-dialog requirement-dialog" aria-labelledby="ai-report-title">
       <div class="attachment-heading">
         <h2 id="ai-report-title">AI 공고문 분석</h2>

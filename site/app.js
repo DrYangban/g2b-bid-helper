@@ -1,9 +1,10 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
-import { mountRecommendations } from "./recommendation-view.js?v=8b";
+import { mountRecommendations } from "./recommendation-view.js?v=9";
+import { mountWorkspace } from "./bid-workspace-view.js?v=9";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=5b1";
-import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=5b1";
-import { aiReportButton } from "./ai-report.js?v=8b";
+import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=9";
+import { aiReportButton } from "./ai-report.js?v=9";
 
 const fields = [
   ["공고명", "title"],
@@ -31,7 +32,8 @@ const pagination = document.querySelector("#pagination");
 const previous = document.querySelector("#previous");
 const next = document.querySelector("#next");
 const pageNumber = document.querySelector("#page-number");
-const recommendations = mountRecommendations();
+const recommendations = mountRecommendations(notice=>workspace.actions(notice),()=>workspace.renderSaved());
+const workspace = mountWorkspace(recommendations.getProfile,aiReportButton);
 
 let snapshot;
 let matches = [];
@@ -56,7 +58,7 @@ function noticeRow(notice) {
   attachments.className = "detail";
   const actions = document.createElement("div");
   actions.className = "notice-document-actions";
-  actions.append(requirementButton(notice), aiReportButton(notice), attachmentButton(notice));
+  actions.append(requirementButton(notice), aiReportButton(notice), workspace.actions(notice), attachmentButton(notice));
   attachments.append(actions);
   return row;
 }
@@ -125,6 +127,7 @@ async function loadNotices() {
 
     const [start, end, collected] = dates.map((value) => new Date(value));
     snapshot = data;
+    workspace.setSnapshot(data);
     setAttachmentSnapshot(data);
     void setRequirementSnapshot(data).then((available) => {
       if (snapshot !== data) return;

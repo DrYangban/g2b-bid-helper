@@ -64,6 +64,9 @@ const rules = {
   experienceYears:["experience","언급된 실적 기간(최근)",integer(99,"년")],
   experienceCount:["experience","실적 기준 건수·이상",integer(999,"건")],
   experienceRequired:["experience","참가 자격에 필요한 최소 실적",value => positive(value,999) ? value + "건 이상" : "","required"],
+  experienceComparable:["experience","같은 업무의 인정 실적",value => Array.isArray(value) && value.length === 3 &&
+    ["정보시스템 유지보수","영상 제작","건물 청소","학교급식","교육 운영"].includes(value[0]) &&
+    positive(value[1],20) && positive(value[2],99) ? value[0]+" · 최근 "+value[1]+"년 내 "+value[2]+"건 이상" : "","required"],
   experienceInEvaluation:["experience","실적의 용도",enums({scored:"실적이 평가·배점 항목에 사용됨"}),"information"],
   staffCount:["personnel","언급된 인력 최소 인원",integer(999,"명")],
   staffYears:["personnel","언급된 인력 최소 경력",integer(60,"년")],
@@ -93,11 +96,19 @@ const rules = {
   risk:["risks","공고에 확인된 주의사항",enums({missingInvalid:"필수 입찰서 또는 제안서가 누락되면 무효",
     variableMeals:"급식 인원·일수 등의 변경에 따라 계약금액이 조정될 수 있음",
     priceAbove:"사업금액을 초과한 입찰가격은 협상 대상에서 제외"})],
+  technicalSupportProof:["licenses","기술지원 증빙 조건",enums({manufacturer:"제조사·공급사의 물품공급 또는 기술지원 협약 관련 증빙"}),
+    "conditional"],
+  awardThreshold:["evaluation","적격심사 종합평점 기준",value => positive(value,100) ? value+"점 이상" : "","information"],
   exceptionRule:["risks","낙찰자에게 적용되는 예외",enums({winnerMaintainsRegion:"낙찰자는 계약 체결일까지 소재지 요건 유지"}),"exception"],
   lateSmeProofDays:["experience","마감 전 확인서 신청 업체의 별도 증빙 기한",
     value => positive(value,30) ? "제안서 제출일부터 " + value + "일 이내" : "","exception"],
 };
 
+export const browserOnlyFact = type => ["technicalSupportProof","awardThreshold","experienceComparable"].includes(type);
+export function publicGeminiPayload(payload) {
+  return {notice:payload.notice,files:payload.files,facts:payload.facts
+    .filter(([type,value])=>!browserOnlyFact(type) && publicFact(type,value))};
+}
 export const maxFactRows = 72;
 export const maxFactFiles = 4;
 export const autoFactCategories = ["공고문","제안요청서","과업지시서"];

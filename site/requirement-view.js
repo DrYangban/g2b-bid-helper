@@ -1,7 +1,7 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { reasonLabels, warningLabels } from "./attachment-preview.js?v=5b1";
 import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
-import { analyzeNotice, analyzeUploaded } from "./requirement-analysis.js?v=5b1";
+import { analyzeNotice, analyzeUploaded } from "./requirement-analysis.js?v=9";
 
 const byId = (id) => document.getElementById(id);
 const dialog = byId("requirement-dialog");
@@ -88,6 +88,11 @@ function key(notice) {
 
 export function hasPublishedRequirements(notice) {
   return ["processed", "partial"].includes(published[key(notice)]?.status);
+}
+
+export async function getRequirementReview(notice) {
+  await loadPromise;
+  return sessionReports.get(key(notice)) ?? (hasPublishedRequirements(notice) ? published[key(notice)] : undefined);
 }
 
 function findingText({type, value}) {

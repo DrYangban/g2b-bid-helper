@@ -2,11 +2,14 @@ import { businessRegions, industries, workFields } from "./industry-catalog.js";
 import { prepareNotices, priceRange, rankNotices, splitPreferences } from "./recommendation-engine.js";
 import { cellValue, detailUrl, noticeLink, saveCsv } from "./bid-ui.js";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
-import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=5b1";
-import { aiReportButton } from "./ai-report.js?v=8b";
+import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=9";
+import { aiReportButton } from "./ai-report.js?v=9";
+import { profileExtraFields } from "./bid-workflow.js?v=9";
+import { demoCompanies } from "./demo-company-profiles.js?v=9";
 
 const storageKey = "g2b-bid-helper:company-profile:v1";
-const textFields = ["company", "region", "district", "customFields", "keywords", "min", "max", "licenses", "experience"];
+const textFields = ["company", "region", "district", "customFields", "keywords", "min", "max", "licenses", "experience",
+  ...profileExtraFields.filter(name=>name !== "inventoryConfirmed")];
 const blankProfile = () => ({ ...Object.fromEntries(textFields.map((name) => [name, ""])), industries: [], fields: [] });
 const fieldLabels = new Map(workFields.map((field) => [field.id, field.label]));
 const numberFormat = new Intl.NumberFormat("ko-KR");
@@ -49,6 +52,8 @@ function readStoredProfile() {
     for (const name of textFields) {
       if (typeof saved[name] === "string") profile[name] = saved[name];
     }
+    profile.inventoryConfirmed = saved.inventoryConfirmed === "yes" ? "yes" : "";
+    profile.auditVersion = typeof saved.auditVersion === "string" ? saved.auditVersion : crypto.randomUUID();
     if (!businessRegions.some(([name]) => profile.region === name)) profile.region = "";
     if (Array.isArray(saved.industries)) profile.industries = industries.map(({ id }) => id).filter((id) => saved.industries.includes(id));
     if (Array.isArray(saved.fields)) profile.fields = workFields.map(({ id }) => id).filter((id) => saved.fields.includes(id));
@@ -62,7 +67,7 @@ function reasonText(factor) {
   return factor.label + " " + factor.points + "/" + factor.max + "점 · " + factor.note;
 }
 
-function recommendationCard(result) {
+function recommendationCard(result, workspaceAction) {
   const { notice, factors, price, score, excluded, eligibility, checks } = result;
   const card = element("article", "", "recommendation-card");
   const header = element("div", "", "card-header");
@@ -82,7 +87,7 @@ function recommendationCard(result) {
   condition.append(element("p", "참가 자격 · " + eligibility, excluded || eligibility.includes("불일치") ? "eligibility caution" : "eligibility"));
   const originalLink = noticeLink(cellValue(notice, "공고 상세 링크"), "공고 원문 열기");
   if (originalLink) condition.append(originalLink);
-  condition.append(requirementButton(notice), aiReportButton(notice), attachmentButton(notice));
+  condition.append(requirementButton(notice), aiReportButton(notice), workspaceAction(notice), attachmentButton(notice));
   const details = document.createElement("details");
   details.append(
     element("summary", "추천 이유 및 조건 확인"),
@@ -97,7 +102,7 @@ function recommendationCard(result) {
   return card;
 }
 
-export function mountRecommendations() {
+export function mountRecommendations(workspaceAction, profileChanged) {
   const byId = (id) => document.getElementById(id);
   const form = byId("company-profile");
   const saveStatus = byId("profile-save-status");
@@ -148,6 +153,7 @@ export function mountRecommendations() {
 
   function fillProfile() {
     for (const name of textFields) form.elements[name].value = profile[name];
+    form.elements.inventoryConfirmed.checked = profile.inventoryConfirmed === "yes";
     byId("industry-options").replaceChildren(...industries.map(({ id, label }) =>
       checkbox("industries", id, label, profile.industries.includes(id))));
     updateFieldSuggestions();
@@ -155,7 +161,7 @@ export function mountRecommendations() {
 
   function appendPage() {
     const batch = ranked.slice(rendered, rendered + pageSize);
-    list.append(...batch.map(recommendationCard));
+    list.append(...batch.map(entry=>recommendationCard(entry,workspaceAction)));
     rendered += batch.length;
     more.hidden = rendered >= ranked.length;
   }
@@ -195,13 +201,7 @@ export function mountRecommendations() {
   }
 
   form.addEventListener("submit", (event) => event.preventDefault());
-  form.addEventListener("input", (event) => {
-    const data = new FormData(form);
-    for (const name of textFields) profile[name] = String(data.get(name) ?? "");
-    profile.industries = data.getAll("industries");
-    profile.fields = data.getAll("fields");
-    if (event.target.name === "industries") updateFieldSuggestions();
-    else if (event.target.name === "fields") showSelectedFields();
+  const persistProfile = () => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(profile));
       saveStatus.textContent = "이 브라우저에 저장했습니다.";
@@ -209,6 +209,30 @@ export function mountRecommendations() {
       saveStatus.textContent = "브라우저가 저장을 허용하지 않아 이번 화면에서만 프로필을 사용합니다.";
     }
     render();
+    profileChanged();
+  };
+  form.addEventListener("input", (event) => {
+    if (!event.target.name) return;
+    const data = new FormData(form);
+    for (const name of textFields) profile[name] = String(data.get(name) ?? "");
+    profile.inventoryConfirmed = data.get("inventoryConfirmed") === "yes" ? "yes" : "";
+    profile.industries = data.getAll("industries");
+    profile.fields = data.getAll("fields");
+    profile.auditVersion = crypto.randomUUID();
+    if (event.target.name === "industries") updateFieldSuggestions();
+    else if (event.target.name === "fields") showSelectedFields();
+    persistProfile();
+  });
+
+  byId("apply-demo-company").addEventListener("click",()=>{
+    const example = demoCompanies[byId("demo-company").value];
+    if (!example) {
+      saveStatus.textContent = "적용할 가상 회사를 골라 주세요.";
+      return;
+    }
+    profile = {...blankProfile(),...structuredClone(example),auditVersion:crypto.randomUUID()};
+    fillProfile();
+    persistProfile();
   });
 
   byId("reset-profile").addEventListener("click", () => {
@@ -221,6 +245,7 @@ export function mountRecommendations() {
       saveStatus.textContent = "화면을 초기화했습니다. 저장 데이터는 브라우저 설정에서 확인하세요.";
     }
     render();
+    profileChanged();
   });
   for (const input of Object.values(filters)) input.addEventListener("input", render);
   more.addEventListener("click", appendPage);
@@ -236,19 +261,22 @@ export function mountRecommendations() {
     saveCsv("나라장터_맞춤추천_" + snapshot.collectedAt.slice(0, 10).replaceAll("-", "") + ".csv", columns, rows);
   });
 
-  function showView(recommendations) {
-    byId("search-view").hidden = recommendations;
-    byId("recommendation-view").hidden = !recommendations;
-    byId("search-view-button").setAttribute("aria-pressed", String(!recommendations));
-    byId("recommendation-view-button").setAttribute("aria-pressed", String(recommendations));
-    if (recommendations) render();
+  function showView(view) {
+    for (const key of ["search","recommendation","workspace"]) {
+      byId(key+"-view").hidden = key !== view;
+      byId(key+"-view-button").setAttribute("aria-pressed",String(key === view));
+    }
+    if (view === "recommendation") render();
+    if (view === "workspace") profileChanged();
   }
-  byId("search-view-button").addEventListener("click", () => showView(false));
-  byId("recommendation-view-button").addEventListener("click", () => showView(true));
+  for (const key of ["search","recommendation","workspace"]) {
+    byId(key+"-view-button").addEventListener("click",()=>showView(key));
+  }
   fillProfile();
   saveStatus.textContent = saved.message;
 
   return {
+    getProfile:()=>profile,
     updateRequirementIndex(available) {
       filters.preprocessed.disabled = !available;
       render();

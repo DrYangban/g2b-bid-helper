@@ -1,7 +1,8 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
 import { reasonLabels } from "./attachment-preview.js?v=5b1";
-import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=8b";
+import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=9";
+import { publicGeminiPayload } from "./ai-facts.js?v=9";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
 
 const service = "https://g2b-bid-helper-ai.kupaksa.workers.dev";
@@ -166,6 +167,18 @@ function render(result, unavailable, timing) {
   }
 }
 
+function workspaceLink(notice, payload, report, timing) {
+  document.dispatchEvent(new CustomEvent("bidmate-analysis",{detail:{notice,payload,report,timing}}));
+  const button = el("button","우리 회사 참가 자격 확인");
+  button.type = "button";
+  button.className = "attachment-button";
+  button.addEventListener("click",() => {
+    dialog.close();
+    document.dispatchEvent(new CustomEvent("bidmate-open-review",{detail:notice}));
+  });
+  body.prepend(button);
+}
+
 async function runAnalysis(context, controller) {
   const signal = controller.signal;
   const current = () => active === controller && dialog.open && !signal.aborted;
@@ -179,7 +192,7 @@ async function runAnalysis(context, controller) {
   if (approval.automatic) {
     try {
       if (context.prepared?.expires > Date.now()) {
-        automaticPayload = context.prepared.payload;
+      automaticPayload = context.prepared.payload;
         Object.assign(timing, context.prepared.timing);
       } else {
         const started = performance.now();
@@ -196,6 +209,7 @@ async function runAnalysis(context, controller) {
       if (current()) showFailure(context, controller, error);
       return;
     }
+    document.dispatchEvent(new CustomEvent("bidmate-document",{detail:{notice,payload:automaticPayload}}));
   }
   const readSignal = AbortSignal.any([signal, AbortSignal.timeout(40_000)]);
   for (const doc of approval.documents ?? []) {
@@ -222,17 +236,21 @@ async function runAnalysis(context, controller) {
     approval.publicFacts ? "대조한 공개 사실을 Gemini로 정리하고 있습니다…" : "승인된 발췌를 Gemini로 분석하고 있습니다…";
   const started = performance.now();
   try {
+    const outbound = automaticPayload ? publicGeminiPayload(automaticPayload) :
+      approval.publicFacts ? {notice:key} : {notice:key,documents:approved};
+    if (automaticPayload && !outbound.facts.length) throw Error("no_public_facts");
     const result = await request("/v1/analyze", {
       method: "POST",
       signal: AbortSignal.any([signal, AbortSignal.timeout(64_000)]),
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionCode },
-      body: JSON.stringify(automaticPayload ?? (approval.publicFacts ? { notice: key } : { notice: key, documents: approved })),
+      body: JSON.stringify(outbound),
     });
     if (!current()) return;
     status.textContent = result.partial || unavailable.length ? "AI 일부 분석" : "AI 분석 결과";
     timing.server = performance.now()-started;
     context.prepared = undefined;
     render(result, unavailable, timing);
+    workspaceLink(notice,automaticPayload,result,timing);
   } catch (error) {
     if (!current()) return;
     if (error.message === "access_required") {
@@ -294,6 +312,7 @@ async function open(notice) {
   const controller = active = new AbortController();
   selection = undefined;
   const key = notice.noticeId + ":" + notice.revision;
+  document.dispatchEvent(new CustomEvent("bidmate-work-start",{detail:notice}));
   byId("ai-report-notice").textContent = cellValue(notice, "공고명");
   body.replaceChildren();
   accessForm.hidden = true;
@@ -309,6 +328,7 @@ async function open(notice) {
     if (approval.publicFacts && approval.report?.publicFacts) {
       status.textContent = "공개 사실 AI 요약";
       render(approval.report, []);
+      workspaceLink(notice,undefined,approval.report,undefined);
       return;
     }
     selection = { notice, key, approval, approvalMilliseconds:performance.now()-approvalStarted };

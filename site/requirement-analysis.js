@@ -1,14 +1,14 @@
 import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=5b1";
 import { extractAttachment, maxAttachmentBytes, supportedAttachmentFormats, reasonLabels } from "./attachment-preview.js?v=8";
 import { autoFactCategories, excludedAttachmentName, excludedAttachmentText, factLocation,
-  isConversion, maxFactFiles, maxFactRows, pairedOriginal, publicFact } from "./ai-facts.js?v=8";
+  isConversion, maxFactFiles, maxFactRows, pairedOriginal, publicFact } from "./ai-facts.js?v=9";
 
 const priorities = ["공고문", "제안요청서", "과업지시서"];
 const maxDocuments = 3;
 const maxTotalBytes = 24 * 1024 * 1024;
 const metadataOnlyWarnings = new Set(["pdf_layout", "table_linear", "body_only"]);
 let engine, publicEngine;
-const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=8b", import.meta.url), { type: "module" });
+const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=9", import.meta.url), { type: "module" });
 
 function candidates(files) {
   const core = files.filter((item) => priorities.includes(item.category));
@@ -163,6 +163,7 @@ export async function analyzePublicNotice(notice, signal, progress) {
   if (!outcome.facts?.length) throw Error(outcome.reason ?? "no_public_facts");
   return {
     notice: notice.noticeId + ":" + notice.revision,
+    sources: selected.map(({sourceUrl,filename})=>({sourceUrl,filename})),
     files: selected.map(({sourceUrl}, index) => {
       const {state, digest} = outcome.documents[index];
       const row = [sourceUrl, state.status === "failed" ? state.reason === "restricted" ? "restricted" : "unreadable" : state.status];
