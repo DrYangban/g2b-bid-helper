@@ -392,6 +392,8 @@ def summarize_public_document(parsed):
     eligibility = documents = 0
     previous = previous_doc = ""
     sme_wide = 0
+    schedule_context = None
+    schedule_rows = 0
     previous_area = None
 
     def add(kind, value, location):
@@ -404,13 +406,14 @@ def summarize_public_document(parsed):
         # Never use a neighbouring row from another page or HWP section as proof.
         if row == "[열 구분]":
             previous = previous_doc = ""
-            eligibility = documents = sme_wide = 0
+            eligibility = documents = sme_wide = schedule_rows = 0
             continue
         if (at.get("page"), at.get("section")) != previous_area:
-            eligibility = documents = sme_wide = 0
+            eligibility = documents = sme_wide = schedule_rows = 0
             previous = previous_doc = ""
         previous_area = (at.get("page"), at.get("section"))
-        pair = previous + " " + row
+        prior = previous
+        pair = prior + " " + row
         previous = row
         if PUBLIC_SECTION_END.match(row):
             eligibility = documents = 0
@@ -419,6 +422,25 @@ def summarize_public_document(parsed):
         if PUBLIC_DOC_HEADER.match(row):
             documents = 28
             eligibility = 0
+        # A table heading can occupy separate lines above its time window.
+        if re.match(HEADING_PREFIX + r"제안서(?:\s*(?:제출|접수))?\s*$", row):
+            schedule_context, schedule_rows = "proposalDeadline", 3
+        elif re.match(HEADING_PREFIX + r"(?:전자\s*입찰서|가격\s*입찰서?|입찰서)(?:\s*[(]전자[)])?(?:\s*(?:제출|접수))?\s*$", row):
+            schedule_context, schedule_rows = "bidDeadline", 3
+        if schedule_rows and re.match(HEADING_PREFIX + r"(?:제출\s*기간|개시\s*및\s*마감|\d{4}[./년 ])", row):
+            dates = _dates(row)
+            if len(dates) == 2 and dates[0] <= dates[1] and RANGE_SEPARATOR.search(row):
+                add(schedule_context, dates[1], at)
+        time_labels = r"접수\s*마감\s*일시|개\s*찰\s*일\s*시"
+        time_row = pair if re.fullmatch(time_labels, prior) else row
+        if re.search(time_labels, time_row) and not re.search(r"접수\s*개시|재입찰|전일까지|동일", time_row):
+            dates = _dates(row)
+            if len(dates) == 1 and len(dates[0]) > 10:
+                add("opening" if re.search(r"개\s*찰\s*일\s*시", time_row) else "bidDeadline", dates[0], at)
+        if re.search(r"제출\s*기간.{0,20}입찰서.{0,18}마감\s*일시.{0,8}동일", row):
+            bid_times = [value for kind, value in found if kind == "bidDeadline"]
+            if len(bid_times) == 1:
+                add("proposalDeadline", bid_times[0], at)
         if re.search(r"중기업.{0,15}소기업.{0,12}소상공인\s*확인서", row):
             sme_wide = 3
         if sme_wide and PUBLIC_DUTY.search(row):
@@ -493,13 +515,18 @@ def summarize_public_document(parsed):
             add("roleScoring", ["cook", int(m[1]), int(m[2])], at)
 
         # Numbered items immediately below a submission heading carry their own context.
-        if (documents and (PUBLIC_LIST.match(row) or
-                re.search(r"^\s*재무\s*제표.{0,16}증명원", row) and PUBLIC_LIST.match(previous_doc))) or EXPLICIT_DOCUMENT_DUTY.search(row):
+        document_list_item = documents and (PUBLIC_LIST.match(row) or
+            re.search(r"^\s*재무\s*제표.{0,16}증명원", row) and PUBLIC_LIST.match(previous_doc))
+        if document_list_item or EXPLICIT_DOCUMENT_DUTY.search(row):
             names = list(_matching_labels(PUBLIC_DOCUMENTS, row))
             if "priceProposal" in names and not re.search(r"규격\s*\(?제안서|별도로\s*제안서", row):
                 names = [name for name in names if name != "proposal"]
             conditional = CONDITIONAL_DOCUMENT.search(row) or any(name in {"agent", "employment"} for name in names)
             for name in names:
+                if name == "pledge" and not document_list_item:
+                    if re.search(r"낙찰자.{0,38}계약\s*체결\s*시", row) and re.search(r"(?:서약서).{0,15}제출", row):
+                        add("conditionalDocument", name, at)
+                    continue
                 if not conditional:
                     add("requiredDocument", name, at)
                 elif re.search(r"대리인|해당|경우|선택", row) or name in {"agent", "employment"}:
@@ -524,6 +551,10 @@ def summarize_public_document(parsed):
         eligibility = max(0, eligibility - 1)
         documents = max(0, documents - 1)
         sme_wide = max(0, sme_wide - 1)
+        schedule_rows = max(0, schedule_rows - 1)
         previous_doc = row if documents else ""
+    if ("conditionalDocument", "pledge") in found and ("requiredDocument", "pledge") not in found:
+        fields["documents"]["findings"] = [fact for fact in fields["documents"]["findings"]
+                                             if (fact["type"], fact["value"]) != ("requiredDocument", "pledge")]
     fields["typed"] = {"status": "found", "findings": list(found.values())}
     return fields

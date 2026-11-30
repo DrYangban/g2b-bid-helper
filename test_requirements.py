@@ -48,6 +48,18 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(all(entry["at"] == [{"doc":0,"page":2}] for entry in facts))
         self.assertNotIn("010-0000", json.dumps(facts))
 
+    def test_public_deadlines_from_table_cells_and_submission_context(self):
+        document = parts(
+            "접수개시일시", "2026. 12. 1.(화) 10:00",
+            "접수마감일시", "2026. 12. 3.(목) 10:00",
+            "개 찰 일 시", "2026. 12. 3.(목) 11:00",
+            "※ 유찰시 재입찰", "2026. 12. 3.(목) 14:00로 마감",
+            "가. 제안서", "1) 제출기간: 2026.11.23.(월) 09:00 ~ 2026.12.18.(금) 16:00",
+        )
+        facts = {fact["type"]:fact["value"] for fact in summarize_public_document(document)["typed"]["findings"]}
+        self.assertEqual(facts, {"bidDeadline":"2026-12-03 10:00", "opening":"2026-12-03 11:00",
+                                 "proposalDeadline":"2026-12-18 16:00"})
+
     def test_typed_facts_and_evidence_without_source_text(self):
         entries = summarize_documents([parts(
             "1. 주요 업무 : 정보시스템 유지보수 및 비공개테스트문구",
