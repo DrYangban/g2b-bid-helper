@@ -92,7 +92,8 @@ export function documentEvidence(result) {
     if (basis && result.files?.[index]?.[2]) basis.version = result.files[index][2];
     return fact && basis ? [{type,value,text:fact.text,source:basis}] : [];
   });
-  return {kind:"document",partial:true,facts,files:result.files?.map(([url,state,digest])=>[url,state,digest ?? ""]) ?? []};
+  return {kind:"document",partial:true,facts,files:result.files?.map(([url,state,digest])=>[url,state,digest ?? ""]) ?? [],
+    coverage:result.coverage, conflicts:result.conflicts ?? []};
 }
 
 export function publishedEvidence(report) {
@@ -106,7 +107,9 @@ export function publishedEvidence(report) {
       })[0];
       return fact && basis ? [{type,value,text:fact.text,source:basis}] : [];
     }));
-  return {kind:"published",partial:true,facts,files:[]};
+  return {kind:"published",partial:true,facts,files:[],conflicts:[],
+    coverage:report ? {status:report.status,omitted:report.omitted ?? 0,
+      documents:(report.documents ?? []).map(({filename,sourceUrl,state})=>({filename,sourceUrl,status:state?.status ?? "partial",reason:state?.reason}))} : undefined};
 }
 
 export function addVerifiedAi(evidence, report) {
@@ -235,12 +238,18 @@ export function evaluateEligibility(notice, profile, evidence = {facts:[]}) {
   const add = (category, text, condition, basis, aiVerified = false, conflict = false) => {
     let final = conflict ? "review" : evaluateLogic(condition,node=>compareLeaf(node,company,deadline));
     if (condition.test === "noJoint") final = compareLeaf(condition,company,deadline);
-    if (final === "unmet" && ((category === "company" && evidence.facts.some(fact=>fact.type === "lateSmeProofDays")) ||
-        (["region","industry","production","license","personnel"].includes(category) && hasJoint && company.joint !== "no"))) final = "review";
+    const exception = final === "unmet" && ((category === "company" && evidence.facts.some(fact=>fact.type === "lateSmeProofDays")) ||
+        (["region","industry","production","license","personnel"].includes(category) && hasJoint && company.joint !== "no"));
+    if (exception) final = "review";
     const reasons = {met:"구조화된 조건이 입력 정보와 일치합니다. 원문 기준일과 증빙을 최종 확인하세요.",
       unmet:"확인된 조건과 입력 정보가 일치하지 않습니다.",review:"조건의 적용 범위·증빙 또는 입력 정보를 더 확인해야 합니다.",
       na:"입력한 참여 방식에는 이 조건이 적용되지 않습니다."};
-    rows.push({category,text,status:final,holding:companyView[category]?.(company) || "구조화된 보유 정보 없음",
+    const holding = companyView[category]?.(company);
+    const cause = final !== "review" ? undefined : conflict || exception ? "complex" :
+      condition.test === "manual" ? (text.includes("적용 여부가 확인되지") || !basis ? "document" :
+        ["industry","region","joint"].includes(category) ? "complex" : "proof") :
+      !holding && companyView[category] ? "company" : "proof";
+    rows.push({category,text,status:final,holding:holding || "구조화된 보유 정보 없음",cause,
       reason:conflict ? "API와 문서의 범위가 다르거나 여러 조건의 연결을 확인해야 합니다." : reasons[final],
       source:basis,aiVerified});
   };

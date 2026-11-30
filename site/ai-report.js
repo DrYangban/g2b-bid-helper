@@ -1,11 +1,11 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
 import { reasonLabels } from "./attachment-preview.js?v=5b1";
-import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=9";
+import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=10";
 import { publicGeminiPayload } from "./ai-facts.js?v=9";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
+import { requestAi as request, postAi, rememberPublicReport, hasAiSession, setAiSession, clearAiSession } from "./ai-service.js?v=10";
 
-const service = "https://g2b-bid-helper-ai.kupaksa.workers.dev";
 const byId = (id) => document.getElementById(id);
 const dialog = byId("ai-report-dialog");
 const status = byId("ai-report-status");
@@ -46,33 +46,11 @@ const errors = {
 const itemLabels = { required:"필수", optional:"선택", conditional:"조건부", information:"참고", exception:"예외" };
 let selection;
 let active;
-let sessionCode;
 
 function el(tag, text) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
   return node;
-}
-
-async function request(path, options = {}) {
-  let response;
-  let value;
-  try {
-    response = await fetch(service + path, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", ...options });
-    value = await response.json();
-  } catch {
-    if (options.signal?.aborted) {
-      if (options.signal.reason?.name === "TimeoutError") throw Error("request_timeout");
-      options.signal.throwIfAborted();
-    }
-    throw Error("service_unavailable");
-  }
-  if (!response.ok) {
-    const error = Error(value.error ?? "service_unavailable");
-    error.retryAfter = Number(response.headers.get("Retry-After")) || 0;
-    throw error;
-  }
-  return value;
 }
 
 function locationLabel(location) {
@@ -239,12 +217,8 @@ async function runAnalysis(context, controller) {
     const outbound = automaticPayload ? publicGeminiPayload(automaticPayload) :
       approval.publicFacts ? {notice:key} : {notice:key,documents:approved};
     if (automaticPayload && !outbound.facts.length) throw Error("no_public_facts");
-    const result = await request("/v1/analyze", {
-      method: "POST",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(64_000)]),
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionCode },
-      body: JSON.stringify(outbound),
-    });
+    const result = await postAi(outbound,signal);
+    rememberPublicReport(automaticPayload,result);
     if (!current()) return;
     status.textContent = result.partial || unavailable.length ? "AI 일부 분석" : "AI 분석 결과";
     timing.server = performance.now()-started;
@@ -254,7 +228,7 @@ async function runAnalysis(context, controller) {
   } catch (error) {
     if (!current()) return;
     if (error.message === "access_required") {
-      sessionCode = undefined;
+      clearAiSession();
       accessForm.hidden = false;
       accessInput.focus();
     }
@@ -332,7 +306,7 @@ async function open(notice) {
       return;
     }
     selection = { notice, key, approval, approvalMilliseconds:performance.now()-approvalStarted };
-    if (sessionCode) await runAnalysis(selection, controller);
+    if (hasAiSession()) await runAnalysis(selection, controller);
     else {
       accessForm.hidden = false;
       accessInput.focus();
@@ -380,11 +354,10 @@ byId("ai-demo-button").addEventListener("click", async () => {
 accessForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!selection || !dialog.open) return;
-  if (!/^[A-Za-z0-9_-]{16,128}$/.test(accessInput.value)) {
+  if (!setAiSession(accessInput.value)) {
     status.textContent = errors.access_required;
     return;
   }
-  sessionCode = accessInput.value;
   accessInput.value = "";
   active?.abort();
   const controller = active = new AbortController();

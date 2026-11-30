@@ -8,7 +8,7 @@ const maxDocuments = 3;
 const maxTotalBytes = 24 * 1024 * 1024;
 const metadataOnlyWarnings = new Set(["pdf_layout", "table_linear", "body_only"]);
 let engine, publicEngine;
-const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=9", import.meta.url), { type: "module" });
+const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=10", import.meta.url), { type: "module" });
 
 function candidates(files) {
   const core = files.filter((item) => priorities.includes(item.category));
@@ -139,9 +139,10 @@ export async function analyzeNotice(notice, signal, progress) {
   return analyzeFiles(selected, omitted, download, signal, progress);
 }
 
-export async function analyzePublicNotice(notice, signal, progress) {
+export async function analyzePublicNotice(notice, signal, progress, {includeEmpty=false} = {}) {
   progress("attachments");
-  const files = (await loadAttachments(notice)).filter(file => autoFactCategories.includes(file.category) &&
+  const listing = await loadAttachments(notice);
+  const files = listing.filter(file => autoFactCategories.includes(file.category) &&
     ["pdf","hwp","hwpx","docx"].includes(file.format) && officialAttachmentUrl(file.sourceUrl)).slice(0,24);
   signal.throwIfAborted();
   const pool = files.filter(file => !excludedAttachmentName.test(file.filename));
@@ -160,7 +161,7 @@ export async function analyzePublicNotice(notice, signal, progress) {
     publicEngine.postMessage({warm:true});
   }
   const outcome = await analyzeFiles(selected, files.length - selected.length, download, signal, progress, false, true);
-  if (!outcome.facts?.length) throw Error(outcome.reason ?? "no_public_facts");
+  if (!includeEmpty && !outcome.facts?.length) throw Error(outcome.reason ?? "no_public_facts");
   return {
     notice: notice.noticeId + ":" + notice.revision,
     sources: selected.map(({sourceUrl,filename})=>({sourceUrl,filename})),
@@ -170,7 +171,11 @@ export async function analyzePublicNotice(notice, signal, progress) {
       if (digest && (state.status === "success" || state.status === "partial")) row.push(digest);
       return row;
     }),
-    facts: outcome.facts,
+    facts: outcome.facts ?? [],
+    conflicts: outcome.conflicts ?? [],
+    coverage:{listed:listing.length, selected:selected.length, omitted:listing.length-selected.length,
+      status:outcome.status, error:outcome.reason ?? null,
+      documents:outcome.documents.map(({filename,sourceUrl,state})=>({filename,sourceUrl,status:state.status,reason:state.reason}))},
   };
 }
 
@@ -207,7 +212,7 @@ function supplementalFacts(parts, doc) {
   return rows;
 }
 
-export function reportFacts(fieldGroups, files, documents, extracts) {
+export function reportFacts(fieldGroups, files, documents, extracts, conflicts = new Set()) {
   const merged = new Map();
   const findings = [...fieldGroups.flatMap((fields,doc) => Object.values(fields).filter(field => field.status === "found")
     .flatMap(field => field.findings.map(item => ({...item,at:item.at.map(at => ({...at,doc}))})))),
@@ -236,6 +241,10 @@ export function reportFacts(fieldGroups, files, documents, extracts) {
   const single = new Set(["budget","estimate","base","duration","dateRange","endDate","proposalDeadline","bidDeadline","opening","joint","subcontract"]);
   const counts = new Map();
   for (const [type] of rows) counts.set(type,(counts.get(type) ?? 0)+1);
+  for (const type of single) if ((counts.get(type) ?? 0) > 1) conflicts.add(type);
+  for (const fields of fieldGroups) {
+    for (const type of fields.typed?.conflicts ?? []) if (single.has(type)) conflicts.add(type);
+  }
   const groups = new Map();
   const stronger = { certificate:["licenseRequired"], qualification:["eligibilityRule"], region:["regionRequired"],
     companySize:["companyRequired"], document:["requiredDocument","conditionalDocument","optionalDocument"] };
@@ -351,7 +360,11 @@ async function analyzeFiles(selected, omitted, readBuffer, signal, progress, man
   try {
     const fields = await classify(extracts, signal, publicOnly);
     const result = { ...base, status: omitted || documents.some((item) => item.state.status !== "success") ? "partial" : "processed" };
-    if (publicOnly) result.facts = reportFacts(fields, selected, documents, extracts);
+    if (publicOnly) {
+      const conflicts = new Set();
+      result.facts = reportFacts(fields, selected, documents, extracts, conflicts);
+      result.conflicts = [...conflicts];
+    }
     else result.fields = fields;
     return result;
   } catch (error) {

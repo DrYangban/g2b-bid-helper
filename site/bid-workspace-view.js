@@ -1,11 +1,12 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
 import { readBidPrice, rankNotices, prepareNotices } from "./recommendation-engine.js";
-import { getRequirementReview } from "./requirement-view.js?v=9";
-import { analyzePublicNotice } from "./requirement-analysis.js?v=9";
+import { getRequirementReview } from "./requirement-view.js?v=10";
+import { analyzePublicNotice } from "./requirement-analysis.js?v=10";
 import { addVerifiedAi, categories, dateTime, documentChecklist, documentEvidence, evaluateEligibility, latestNotices,
   noticeKey, noticeVersion, participation, preparationStates, progressOf, publishedEvidence, revisionWarning,
-  statuses } from "./bid-workflow.js?v=9";
-import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=9b";
+  statuses } from "./bid-workflow.js?v=10";
+import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=10";
+import { recordAgentRun, superviseRun } from "./agent-records.js?v=10";
 
 const byId = id => document.getElementById(id);
 const make = (tag,text = "",className = "") => {
@@ -59,7 +60,7 @@ function remaining(notice) {
   return days ? days+"일 이상 남음" : "24시간 미만 남음";
 }
 
-export function mountWorkspace(getProfile, aiAction) {
+export function mountWorkspace(getProfile, aiAction, agentAction) {
   const storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)};
   const store = createWorkspaceStore(storage);
   const dialog = byId("workspace-dialog");
@@ -358,6 +359,8 @@ export function mountWorkspace(getProfile, aiAction) {
       if (warning) card.append(make("p",warning,"coverage-note"));
       const buttons = make("div","","profile-actions");
       buttons.append(actions(notice));
+      const workflowButton = agentAction(notice);
+      if (workflowButton) buttons.append(workflowButton);
       if (!warning) buttons.append(aiAction(notice));
       const current = latest.get(notice.noticeId);
       if (current && current.revision > notice.revision) buttons.append(button("최신 차수 검토",()=>open(current)));
@@ -390,5 +393,58 @@ export function mountWorkspace(getProfile, aiAction) {
     ingest(notice,base && addVerifiedAi(base,report),report,timing);
   });
   renderSaved();
-  return {actions,renderSaved,setSnapshot(data){hasSnapshot=true;latest=latestNotices(data.notices);renderSaved();}};
+  return {
+    actions,renderSaved,
+    setSnapshot(data){hasSnapshot=true;latest=latestNotices(data.notices);renderSaved();},
+    agentContext(notice) {
+      const record = store.get(notice);
+      return {cached:store.currentEvidence(notice),items:record?.version === noticeVersion(notice) ? record.items : [],
+        warning:outOfDate(notice),profile:structuredClone(getProfile())};
+    },
+    saveAgentResult(notice,id,result,kind) {
+      const evidence = result.evidence;
+      const record = saveRecord(notice,state=>{
+        if (!outOfDate(notice)) {
+          const old = state.evidence;
+          const changed = JSON.stringify(old?.files) !== JSON.stringify(evidence.files);
+          if (evidence.facts.length) {
+            if (changed && old) {
+              state.analysis = undefined;
+              state.decision = "review";
+            }
+            state.evidence = evidence;
+            if (result.researchSource !== "cache" || !old || changed) state.evidenceAt = Date.now();
+            state.items = result.draft.checklist;
+          }
+          state.review = {counts:result.draft.eligibility.counts,overall:result.draft.eligibility.overall,
+            profileTag:profileTag(),documentBased:Boolean(evidence.facts.length)};
+          if (result.modelMode !== "rules") state.analysis = {mode:result.modelMode,partial:true,time:Date.now()};
+          const durations = role => result.logs.filter(event=>event.role===role && event.state!=="running")
+            .reduce((total,event)=>total+event.ms,0);
+          const counts = result.draft.eligibility.counts;
+          state.kpis = {...state.kpis,time:Date.now(),kind:measurementKind(),eligibilityMs:rounded(durations("eligibility")),
+            conditions:result.draft.eligibility.rows.length,...counts,checklistMs:rounded(durations("draft")),
+            documents:result.draft.checklist.filter(item=>item.entryType==="document").length,
+            localReuse:result.usedCache,geminiReused:result.modelReused,
+            geminiCalls:result.modelCalls === null ? state.kpis.geminiCalls : (state.kpis.geminiCalls ?? 0)+result.modelCalls};
+        }
+        recordAgentRun(state,notice,id,result,Date.now(),kind);
+      });
+      renderSaved();
+      return Boolean(record) && !store.storageFailed;
+    },
+    saveSupervision(notice,id,review) {
+      const warning = outOfDate(notice);
+      const record = saveRecord(notice,state=>{
+        const run = state.agentRuns?.find(item=>item.id===id);
+        const current = superviseRun(run,{...review,decision:warning && ["planned","ready"].includes(review.decision) ? "review" : review.decision});
+        if (!current || warning) return;
+        state.decision = current.decision;
+        state.completed = current.done ? current.reviewedAt : undefined;
+      });
+      renderSaved();
+      return Boolean(record?.agentRuns?.some(item=>item.id===id)) && !store.storageFailed;
+    },
+    agentRuns() {return store.agentRuns();},
+  };
 }

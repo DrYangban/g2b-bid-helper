@@ -2,9 +2,9 @@ import { businessRegions, industries, workFields } from "./industry-catalog.js";
 import { prepareNotices, priceRange, rankNotices, splitPreferences } from "./recommendation-engine.js";
 import { cellValue, detailUrl, noticeLink, saveCsv } from "./bid-ui.js";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
-import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=9";
-import { aiReportButton } from "./ai-report.js?v=9";
-import { profileExtraFields } from "./bid-workflow.js?v=9";
+import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=10";
+import { aiReportButton } from "./ai-report.js?v=10";
+import { profileExtraFields } from "./bid-workflow.js?v=10";
 import { demoCompanies } from "./demo-company-profiles.js?v=9";
 
 const storageKey = "g2b-bid-helper:company-profile:v1";
@@ -67,7 +67,7 @@ function reasonText(factor) {
   return factor.label + " " + factor.points + "/" + factor.max + "점 · " + factor.note;
 }
 
-function recommendationCard(result, workspaceAction) {
+function recommendationCard(result, workspaceAction, agentAction) {
   const { notice, factors, price, score, excluded, eligibility, checks } = result;
   const card = element("article", "", "recommendation-card");
   const header = element("div", "", "card-header");
@@ -87,7 +87,7 @@ function recommendationCard(result, workspaceAction) {
   condition.append(element("p", "참가 자격 · " + eligibility, excluded || eligibility.includes("불일치") ? "eligibility caution" : "eligibility"));
   const originalLink = noticeLink(cellValue(notice, "공고 상세 링크"), "공고 원문 열기");
   if (originalLink) condition.append(originalLink);
-  condition.append(requirementButton(notice), aiReportButton(notice), workspaceAction(notice), attachmentButton(notice));
+  condition.append(requirementButton(notice), aiReportButton(notice), workspaceAction(notice), agentAction(notice), attachmentButton(notice));
   const details = document.createElement("details");
   details.append(
     element("summary", "추천 이유 및 조건 확인"),
@@ -102,7 +102,7 @@ function recommendationCard(result, workspaceAction) {
   return card;
 }
 
-export function mountRecommendations(workspaceAction, profileChanged) {
+export function mountRecommendations(workspaceAction, profileChanged, agentAction) {
   const byId = (id) => document.getElementById(id);
   const form = byId("company-profile");
   const saveStatus = byId("profile-save-status");
@@ -161,7 +161,7 @@ export function mountRecommendations(workspaceAction, profileChanged) {
 
   function appendPage() {
     const batch = ranked.slice(rendered, rendered + pageSize);
-    list.append(...batch.map(entry=>recommendationCard(entry,workspaceAction)));
+    list.append(...batch.map(entry=>recommendationCard(entry,workspaceAction,agentAction)));
     rendered += batch.length;
     more.hidden = rendered >= ranked.length;
   }

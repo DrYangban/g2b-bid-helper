@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://g2b.go.kr https://www.g2b.go.kr https://g2b-bid-helper-ai.kupaksa.workers.dev; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="description" content="최근 3일 나라장터 용역 입찰공고를 찾고 CSV로 저장하세요.">
   <title>나라장터 AI 입찰 도우미</title>
-  <link rel="stylesheet" href="./styles.css?v=9">
-  <script src="./app.js?v=9b" type="module"></script>
+  <link rel="stylesheet" href="./styles.css?v=10">
+  <script src="./app.js?v=10" type="module"></script>
 </head>
 <body>
   <main class="layout">
@@ -200,6 +200,8 @@
       <div class="results-header">
         <h2 id="workspace-title">입찰 관리</h2>
         <button id="workspace-kpi" type="button">KPI CSV 저장</button>
+        <button id="agent-kpi" type="button" disabled>종합 검토 KPI CSV 저장</button>
+        <button id="agent-feedback-csv" type="button" disabled>담당자 피드백 CSV 저장</button>
       </div>
       <p class="form-note">관심 공고와 준비 현황은 이 브라우저에 저장됩니다. 공고번호와 차수가 같은 기록을 다시 열 수 있습니다.</p>
       <p id="workspace-message" role="status" class="form-note"></p>
@@ -214,6 +216,25 @@
       <p id="workspace-notice" class="requirement-notice-title"></p>
       <p id="workspace-status" class="requirement-status" role="status"></p>
       <div id="workspace-body"></div>
+    </dialog>
+
+    <dialog id="agent-dialog" class="attachment-dialog requirement-dialog" aria-labelledby="agent-title">
+      <div class="attachment-dialog-header">
+        <h2 id="agent-title">AI 종합 입찰 검토</h2>
+        <button id="agent-close" type="button">닫기</button>
+      </div>
+      <p id="agent-notice" class="requirement-notice-title"></p>
+      <p id="agent-profile" class="form-note"></p>
+      <p id="agent-status" class="requirement-status" role="status"></p>
+      <ol id="agent-roles" class="agent-roles" aria-label="역할별 실행 상태"></ol>
+      <form id="agent-model-form" hidden>
+        <p class="form-note">필요할 때만 Gemini 요약을 추가합니다. 저장된 동일 결과를 우선 사용합니다.</p>
+        <label id="agent-model-code-label" for="agent-model-code">기존 데모 접근 코드
+          <input id="agent-model-code" type="password" autocomplete="off" maxlength="128">
+        </label>
+        <button class="attachment-button" type="submit">Gemini 요약으로 한 번 보강</button>
+      </form>
+      <div id="agent-body"></div>
     </dialog>
 
     <dialog id="ai-report-dialog" class="attachment-dialog requirement-dialog" aria-labelledby="ai-report-title">

@@ -1,10 +1,11 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
-import { mountRecommendations } from "./recommendation-view.js?v=9";
-import { mountWorkspace } from "./bid-workspace-view.js?v=9b";
+import { mountRecommendations } from "./recommendation-view.js?v=10";
+import { mountWorkspace } from "./bid-workspace-view.js?v=10";
+import { mountAgentWorkflow } from "./agent-workflow-view.js?v=10";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=5b1";
-import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=9";
-import { aiReportButton } from "./ai-report.js?v=9";
+import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=10";
+import { aiReportButton } from "./ai-report.js?v=10";
 
 const fields = [
   ["공고명", "title"],
@@ -32,8 +33,11 @@ const pagination = document.querySelector("#pagination");
 const previous = document.querySelector("#previous");
 const next = document.querySelector("#next");
 const pageNumber = document.querySelector("#page-number");
-const recommendations = mountRecommendations(notice=>workspace.actions(notice),()=>workspace.renderSaved());
-const workspace = mountWorkspace(recommendations.getProfile,aiReportButton);
+let agentAction;
+const recommendations = mountRecommendations(notice=>workspace.actions(notice),()=>workspace.renderSaved(),notice=>agentAction(notice));
+const workspace = mountWorkspace(recommendations.getProfile,aiReportButton,notice=>agentAction?.(notice));
+agentAction = mountAgentWorkflow(workspace);
+workspace.renderSaved();
 
 let snapshot;
 let matches = [];
@@ -58,7 +62,7 @@ function noticeRow(notice) {
   attachments.className = "detail";
   const actions = document.createElement("div");
   actions.className = "notice-document-actions";
-  actions.append(requirementButton(notice), aiReportButton(notice), workspace.actions(notice), attachmentButton(notice));
+  actions.append(requirementButton(notice), aiReportButton(notice), workspace.actions(notice), agentAction(notice), attachmentButton(notice));
   attachments.append(actions);
   return row;
 }

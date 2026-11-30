@@ -1,4 +1,4 @@
-import { noticeKey, noticeVersion } from "./bid-workflow.js?v=9";
+import { noticeKey, noticeVersion } from "./bid-workflow.js?v=10";
 
 const storageKey = "g2b-bid-helper:bid-workspace:v1";
 const day = 86_400_000;
@@ -58,6 +58,7 @@ export function createWorkspaceStore(storage, now = () => Date.now()) {
     },
     saved() { return [...entries.values()].filter(item=>item.saved).reverse(); },
     measured() { return [...entries.values()].filter(item=>Object.keys(item.kpis ?? {}).length); },
+    agentRuns() { return [...entries.values()].flatMap(item=>item.agentRuns ?? []); },
     get storageFailed() { return failed; },
   };
 }
