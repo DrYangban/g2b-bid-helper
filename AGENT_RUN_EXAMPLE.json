@@ -1,0 +1,510 @@
+{
+  "mode": "이전 실제 공고 근거와 가상 회사 · 60회 로컬 실행 중 중앙값, 재다운로드는 모의 입력",
+  "totals": {
+    "company": 0,
+    "document": 16,
+    "complex": 7,
+    "proof": 9
+  },
+  "runs": [
+    {
+      "noticeId": "R26BK01863470",
+      "revision": "000",
+      "title": "부산디자인진흥원 통합정보시스템 유지보수 용역",
+      "conditions": 11,
+      "review": 6,
+      "unknown": {
+        "company": 0,
+        "document": 2,
+        "complex": 2,
+        "proof": 2
+      },
+      "elapsedMs": 0.14,
+      "retries": 0,
+      "modelCalls": 0,
+      "logs": [
+        {
+          "role": "manager",
+          "state": "running",
+          "attempt": 1,
+          "message": "공고번호·차수 확인 및 역할 실행 계획 준비",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "done",
+          "attempt": 1,
+          "message": "저장된 공고·차수의 근거 18개를 재사용했습니다.",
+          "ms": 0.01
+        },
+        {
+          "role": "analysis",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "analysis",
+          "state": "done",
+          "attempt": 1,
+          "message": "규칙으로 공개 사실 정리 · 유효 근거 18개",
+          "ms": 0.03
+        },
+        {
+          "role": "eligibility",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "eligibility",
+          "state": "review",
+          "attempt": 1,
+          "message": "충족 5 · 미충족 0 · 확인 필요 6",
+          "ms": 0.07
+        },
+        {
+          "role": "critic",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "critic",
+          "state": "review",
+          "attempt": 1,
+          "message": "주요 위험 0 · 담당자 확인 7",
+          "ms": 0.02
+        },
+        {
+          "role": "draft",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "draft",
+          "state": "partial",
+          "attempt": 1,
+          "message": "준비 항목 2개 · 근거와 담당자 검토를 포함했습니다.",
+          "ms": 0.01
+        },
+        {
+          "role": "manager",
+          "state": "partial",
+          "attempt": 1,
+          "message": "자동 단계 결과를 통합해 담당자에게 전달",
+          "ms": 0.14
+        },
+        {
+          "role": "human",
+          "state": "review",
+          "attempt": 1,
+          "message": "담당자가 근거와 최종 참여 여부를 검토합니다.",
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "noticeId": "R26BK01863426",
+      "revision": "000",
+      "title": "2027년도 경륜·경정 경주분석 유튜브 라이브 운영대행 용역",
+      "conditions": 14,
+      "review": 11,
+      "unknown": {
+        "company": 0,
+        "document": 5,
+        "complex": 2,
+        "proof": 4
+      },
+      "elapsedMs": 0.12,
+      "retries": 0,
+      "modelCalls": 0,
+      "logs": [
+        {
+          "role": "manager",
+          "state": "running",
+          "attempt": 1,
+          "message": "공고번호·차수 확인 및 역할 실행 계획 준비",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "done",
+          "attempt": 1,
+          "message": "저장된 공고·차수의 근거 30개를 재사용했습니다.",
+          "ms": 0.01
+        },
+        {
+          "role": "analysis",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "analysis",
+          "state": "done",
+          "attempt": 1,
+          "message": "규칙으로 공개 사실 정리 · 유효 근거 30개",
+          "ms": 0.03
+        },
+        {
+          "role": "eligibility",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "eligibility",
+          "state": "review",
+          "attempt": 1,
+          "message": "충족 3 · 미충족 0 · 확인 필요 11",
+          "ms": 0.05
+        },
+        {
+          "role": "critic",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "critic",
+          "state": "review",
+          "attempt": 1,
+          "message": "주요 위험 0 · 담당자 확인 12",
+          "ms": 0.02
+        },
+        {
+          "role": "draft",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "draft",
+          "state": "partial",
+          "attempt": 1,
+          "message": "준비 항목 4개 · 근거와 담당자 검토를 포함했습니다.",
+          "ms": 0.01
+        },
+        {
+          "role": "manager",
+          "state": "partial",
+          "attempt": 1,
+          "message": "자동 단계 결과를 통합해 담당자에게 전달",
+          "ms": 0.12
+        },
+        {
+          "role": "human",
+          "state": "review",
+          "attempt": 1,
+          "message": "담당자가 근거와 최종 참여 여부를 검토합니다.",
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "noticeId": "R26BK01863819",
+      "revision": "000",
+      "title": "도산서원선비문화수련원 청소용역 전자입찰 공고",
+      "conditions": 12,
+      "review": 7,
+      "unknown": {
+        "company": 0,
+        "document": 4,
+        "complex": 1,
+        "proof": 2
+      },
+      "elapsedMs": 0.24,
+      "retries": 1,
+      "modelCalls": 0,
+      "logs": [
+        {
+          "role": "manager",
+          "state": "running",
+          "attempt": 1,
+          "message": "공고번호·차수 확인 및 역할 실행 계획 준비",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "done",
+          "attempt": 1,
+          "message": "저장된 공고·차수의 근거 14개를 재사용했습니다.",
+          "ms": 0.01
+        },
+        {
+          "role": "analysis",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "analysis",
+          "state": "done",
+          "attempt": 1,
+          "message": "규칙으로 공개 사실 정리 · 유효 근거 14개",
+          "ms": 0.02
+        },
+        {
+          "role": "eligibility",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "eligibility",
+          "state": "review",
+          "attempt": 1,
+          "message": "충족 5 · 미충족 0 · 확인 필요 7",
+          "ms": 0.04
+        },
+        {
+          "role": "critic",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "critic",
+          "state": "review",
+          "attempt": 1,
+          "message": "주요 위험 1 · 담당자 확인 8",
+          "ms": 0.02
+        },
+        {
+          "role": "manager",
+          "state": "running",
+          "attempt": 2,
+          "message": "저장된 근거의 누락 또는 상충을 최신 공개 첨부로 재확인 · 최대 1회",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "running",
+          "attempt": 2,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "done",
+          "attempt": 2,
+          "message": "첨부 3건 처리 요청 · 구조화 근거 14개",
+          "ms": 0.05
+        },
+        {
+          "role": "analysis",
+          "state": "running",
+          "attempt": 2,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "analysis",
+          "state": "done",
+          "attempt": 2,
+          "message": "규칙으로 공개 사실 정리 · 유효 근거 14개",
+          "ms": 0.02
+        },
+        {
+          "role": "eligibility",
+          "state": "running",
+          "attempt": 2,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "eligibility",
+          "state": "review",
+          "attempt": 2,
+          "message": "충족 5 · 미충족 0 · 확인 필요 7",
+          "ms": 0.06
+        },
+        {
+          "role": "critic",
+          "state": "running",
+          "attempt": 2,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "critic",
+          "state": "review",
+          "attempt": 2,
+          "message": "주요 위험 1 · 담당자 확인 8",
+          "ms": 0.02
+        },
+        {
+          "role": "draft",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "draft",
+          "state": "partial",
+          "attempt": 1,
+          "message": "준비 항목 1개 · 근거와 담당자 검토를 포함했습니다.",
+          "ms": 0.01
+        },
+        {
+          "role": "manager",
+          "state": "partial",
+          "attempt": 2,
+          "message": "한 번 재검토한 뒤 남은 항목을 담당자에게 전달",
+          "ms": 0.24
+        },
+        {
+          "role": "human",
+          "state": "review",
+          "attempt": 1,
+          "message": "담당자가 근거와 최종 참여 여부를 검토합니다.",
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "noticeId": "R26BK01845529",
+      "revision": "000",
+      "title": "성보고등학교 학교급식 일부위탁 용역",
+      "conditions": 12,
+      "review": 8,
+      "unknown": {
+        "company": 0,
+        "document": 5,
+        "complex": 2,
+        "proof": 1
+      },
+      "elapsedMs": 0.1,
+      "retries": 0,
+      "modelCalls": 0,
+      "logs": [
+        {
+          "role": "manager",
+          "state": "running",
+          "attempt": 1,
+          "message": "공고번호·차수 확인 및 역할 실행 계획 준비",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "research",
+          "state": "done",
+          "attempt": 1,
+          "message": "저장된 공고·차수의 근거 37개를 재사용했습니다.",
+          "ms": 0
+        },
+        {
+          "role": "analysis",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "analysis",
+          "state": "done",
+          "attempt": 1,
+          "message": "규칙으로 공개 사실 정리 · 유효 근거 37개",
+          "ms": 0.03
+        },
+        {
+          "role": "eligibility",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "eligibility",
+          "state": "review",
+          "attempt": 1,
+          "message": "충족 3 · 미충족 0 · 확인 필요 8",
+          "ms": 0.03
+        },
+        {
+          "role": "critic",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "critic",
+          "state": "review",
+          "attempt": 1,
+          "message": "주요 위험 0 · 담당자 확인 9",
+          "ms": 0.02
+        },
+        {
+          "role": "draft",
+          "state": "running",
+          "attempt": 1,
+          "message": "처리 중",
+          "ms": 0
+        },
+        {
+          "role": "draft",
+          "state": "partial",
+          "attempt": 1,
+          "message": "준비 항목 13개 · 근거와 담당자 검토를 포함했습니다.",
+          "ms": 0.02
+        },
+        {
+          "role": "manager",
+          "state": "partial",
+          "attempt": 1,
+          "message": "자동 단계 결과를 통합해 담당자에게 전달",
+          "ms": 0.1
+        },
+        {
+          "role": "human",
+          "state": "review",
+          "attempt": 1,
+          "message": "담당자가 근거와 최종 참여 여부를 검토합니다.",
+          "ms": 0
+        }
+      ]
+    }
+  ]
+}

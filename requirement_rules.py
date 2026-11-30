@@ -379,11 +379,13 @@ PUBLIC_LAW = {label: re.compile(pattern.replace(r"\s*시행령\s*제", r"\s*[」
 
 def summarize_public_document(parsed):
     fields = summarize_documents([parsed])
+    conflicts = set()
     for field in fields.values():
         if field["status"] == "conflict":
             counts = defaultdict(int)
             for fact in field["findings"]:
                 counts[fact["type"]] += 1
+            conflicts.update(kind for kind in SINGLE if counts[kind] > 1)
             field["findings"] = [fact for fact in field["findings"]
                                  if fact["type"] not in SINGLE or counts[fact["type"]] == 1]
             if field["findings"]:
@@ -568,5 +570,5 @@ def summarize_public_document(parsed):
     if ("conditionalDocument", "pledge") in found and ("requiredDocument", "pledge") not in found:
         fields["documents"]["findings"] = [fact for fact in fields["documents"]["findings"]
                                              if (fact["type"], fact["value"]) != ("requiredDocument", "pledge")]
-    fields["typed"] = {"status": "found", "findings": list(found.values())}
+    fields["typed"] = {"status": "found", "findings": list(found.values()), "conflicts": sorted(conflicts)}
     return fields
