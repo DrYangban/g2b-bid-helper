@@ -490,6 +490,18 @@ def summarize_public_document(parsed):
             elif re.search(r"유사|동종|동일|최근", row) and re.search(r"실적.{0,40}(?:필수|이상|참가)", row):
                 if (m := EXPERIENCE_COUNT.search(row)) and PUBLIC_DUTY.search(row):
                     add("experienceRequired", int(m[1]), at)
+            if re.search(r"실적", row) and not re.search(r"가점|배점|평가|점수|예시", row):
+                years = EXPERIENCE.search(row)
+                count = EXPERIENCE_COUNT.search(row)
+                scopes = ("정보시스템 유지보수", "영상 제작", "건물 청소", "학교급식", "교육 운영")
+                scope = next((name for name in scopes if name.replace(" ", "") in row.replace(" ", "")), None)
+                if scope and years and count and PUBLIC_DUTY.search(row):
+                    add("experienceComparable", [scope, int(years[1]), int(count[1])], at)
+        if re.search(r"(?:제조사|공급사).{0,45}기술\s*지원\s*확약서.{0,15}제출|"
+                     r"물품\s*공급\s*또는\s*기술\s*지원\s*협약\s*(?:서|제품)", row):
+            add("technicalSupportProof", "manufacturer", at)
+        if "심사" in pair and (score := re.search(r"종합\s*평점\s*(\d{1,3})\s*점\s*이상", row)):
+            add("awardThreshold", int(score[1]), at)
 
         for label in _matching_labels(PUBLIC_TASKS, row):
             if label not in {"technicalSupport", "cleaningWaste"} or re.search(

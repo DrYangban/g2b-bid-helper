@@ -60,6 +60,14 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(facts, {"bidDeadline":"2026-12-03 10:00", "opening":"2026-12-03 11:00",
                                  "proposalDeadline":"2026-12-18 16:00"})
 
+    def test_workflow_regressions_track_support_proof_and_award_score(self):
+        sources = parts("3) 하드웨어, 소프트웨어 제조사(또는 공급사)의 기술지원확약서 제출",
+                        "적격심사 결과 종합평점 85점 이상인 업체를 낙찰자로 결정합니다.")
+        rules = summarize_public_document(sources)["typed"]["findings"]
+        self.assertEqual({item["type"]:item["value"] for item in rules},
+                         {"technicalSupportProof":"manufacturer", "awardThreshold":85})
+        self.assertEqual([item["at"][0]["paragraph"] for item in rules], [1, 2])
+
     def test_typed_facts_and_evidence_without_source_text(self):
         entries = summarize_documents([parts(
             "1. 주요 업무 : 정보시스템 유지보수 및 비공개테스트문구",
