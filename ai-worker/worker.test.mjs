@@ -53,10 +53,11 @@ function setup(mock = upstream, expectedExcerpts = [{id:"d1-1",text:texts[0],
     const transmitted = JSON.parse(init.body);
     assert(!Object.hasOwn(transmitted,"tools"));
     assert(!Object.hasOwn(transmitted.generationConfig,"temperature"));
-    assert.deepEqual(transmitted.generationConfig.thinkingConfig, {thinkingLevel:"MEDIUM"});
+    const input = JSON.parse(transmitted.contents[0].parts[0].text);
+    const isAutomatic = Boolean(indexFetch);
+    assert.deepEqual(transmitted.generationConfig.thinkingConfig,{thinkingLevel:isAutomatic ? "LOW" : "MEDIUM"});
     assert.equal(transmitted.generationConfig.responseFormat.text.mimeType,"APPLICATION_JSON");
     assert.deepEqual(transmitted.generationConfig.responseFormat.text.schema.required,["sections"]);
-    const input = JSON.parse(transmitted.contents[0].parts[0].text);
     if (expectedExcerpts) assert.deepEqual(input.excerpts, expectedExcerpts);
     return mock(input.excerpts);
   },indexFetch);
@@ -236,7 +237,11 @@ test("free-tier flag and global per-day, per-minute and concurrent quotas", asyn
   assert.equal((await (await post(payload(alternate))).json()).error,"busy");
   finish(upstream());
   await first;
-  assert.equal((await (await post(payload(alternate))).json()).error,"minute_limit");
+  sql.exec("INSERT INTO requests VALUES (?)", Date.now()-20_000);
+  sql.exec("INSERT INTO requests VALUES (?)", Date.now()-12_000);
+  const limited = await post(payload(alternate));
+  assert.equal((await limited.json()).error,"minute_limit");
+  assert.equal(limited.headers.get("Retry-After"),"40");
   const oldRequest = Date.now() - 300_000;
   for(let i=0;i<11;i++) sql.exec("INSERT INTO requests VALUES (?)",oldRequest-i);
   assert.equal((await (await post(payload(alternate))).json()).error,"daily_limit");
@@ -250,6 +255,37 @@ test("provider limit is surfaced and no fallback model is called", async () => {
   assert.equal(response.headers.get("Retry-After"),"120");
   assert.equal((await (await post(payload(alternate))).json()).error,"gemini_limit");
   assert.equal(calls(),1);
+});
+
+test("confirmed qualifications are shown without trusting invented numbers and unchanged files reuse one generation", async () => {
+  const key = "R26BK00000072:000";
+  const url = "https://www.g2b.go.kr/public.pdf";
+  const indexFetch = async () => Response.json({collectedAt:new Date().toISOString(),notices:{[key]:[
+    {sourceUrl:url,filename:"public.pdf",format:"pdf",category:"공고문",documentLabel:"공고서"},
+  ]}});
+  const {post,calls} = setup(excerpts => {
+    assert(excerpts.every(({text}) => !text.includes("public.pdf")));
+    const [license,budget] = excerpts;
+    assert.equal(license.forceType,"required");
+    assert.match(license.text,/위탁급식영업 신고/);
+    return Response.json({candidates:[{finishReason:"STOP",content:{parts:[{text:JSON.stringify({sections:[
+      {id:"licenses",items:[{type:"information",summary:"선택 제출",basis:[{id:license.id,quote:license.text}]}]},
+      {id:"budget",items:[{type:"information",summary:"8,000원",basis:[{id:budget.id,quote:budget.text}]}]},
+    ]})}]}}]});
+  },null,{},indexFetch);
+  const payload = {notice:key,files:[[url,"success","a".repeat(64)]],facts:[
+    ["licenseRequired","foodService",0,[2]],["budget",9000,0,[1]],
+  ]};
+  const report = await (await post(payload)).json();
+  assert.equal(report.mode,"live");
+  assert.equal(report.sections.licenses[0].structured,true);
+  assert.equal(report.sections.licenses[0].type,"required");
+  assert.deepEqual(report.sections.budget,[]);
+  assert.equal((await (await post(payload)).json()).providerCalls,0);
+  assert.equal(calls(),1);
+  const changed = {...payload,files:[[url,"success","b".repeat(64)]]};
+  assert.equal((await (await post(changed)).json()).providerCalls,1);
+  assert.equal(calls(),2);
 });
 
 test("the confirmed project limit caps the app and resets on the Pacific day boundary", async (t) => {
@@ -292,7 +328,7 @@ test("the authenticated fictional report verifies its sources and reuses the sam
   assert.equal(report.synthetic,true);
   assert.equal(report.mode,"live");
   assert.match(report.sections.schedule[0].basis[0].quote,/2027년 1월 11일 오전 10시/);
-  assert.deepEqual(await (await check(bearer)).json(), {...report,mode:"reused"});
+  assert.deepEqual(await (await check(bearer)).json(), {...report,mode:"reused",providerCalls:0,modelMilliseconds:0});
   assert.equal(calls(),1);
 });
 
