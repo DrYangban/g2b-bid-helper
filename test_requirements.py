@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from collect_requirements import _fields_ok, build_index
-from requirement_rules import summarize_documents
+from requirement_rules import summarize_documents, summarize_public_document
 
 
 def parts(*lines):
@@ -17,6 +17,37 @@ def item(filename="공고문.pdf", category="공고문"):
 
 
 class RulesTest(unittest.TestCase):
+    def test_public_food_service_qualifications_and_conditional_documents(self):
+        facts = summarize_public_document({"parts": [{"page": 2, "text": "\n".join((
+            "3. 입찰참가자격",
+            "「지방계약법 시행령」 제13조의 자격을 갖춘 자",
+            "「식품위생법」 제37조 및 관련 시행령",
+            "【위탁급식영업】의 신고 를 필한 자",
+            "주된 영업소가 서울특별시에 계속 소재하는 업체",
+            "중소기업 확인서를 소지한 자",
+            "마감일 전일까지 신청한 업체는 제안서 제출일로부터 5일 이내에 확인 가능",
+            "[열 구분]",
+            "4) 제출서류",
+            "1. 제안서 8부",
+            "2. 대리인인 경우 위임장",
+            "3. 위탁급식 운영실적 현황표 1부",
+            "4. 조리사 자격증 보유 인력 수 20명 이상 5점",
+            "5. 연락처: 010-0000-0000",
+        ))}]})["typed"]["findings"]
+        kinds = {(entry["type"], json.dumps(entry["value"])) for entry in facts}
+        self.assertIn(("eligibilityRule", '"local"'), kinds)
+        self.assertIn(("licenseRequired", '"foodService"'), kinds)
+        self.assertIn(("companyRequired", '"sme"'), kinds)
+        self.assertNotIn(("companyRequired", '"small"'), kinds)
+        self.assertIn(("lateSmeProofDays", "5"), kinds)
+        self.assertIn(("proposalCopies", "8"), kinds)
+        self.assertIn(("conditionalDocument", '"agent"'), kinds)
+        self.assertIn(("requiredDocument", '"operationRecord"'), kinds)
+        self.assertIn(("roleScoring", '["cook", 20, 5]'), kinds)
+        self.assertFalse(any(entry["type"] in {"roleMinimum", "experienceRequired"} for entry in facts))
+        self.assertTrue(all(entry["at"] == [{"doc":0,"page":2}] for entry in facts))
+        self.assertNotIn("010-0000", json.dumps(facts))
+
     def test_typed_facts_and_evidence_without_source_text(self):
         entries = summarize_documents([parts(
             "1. 주요 업무 : 정보시스템 유지보수 및 비공개테스트문구",
