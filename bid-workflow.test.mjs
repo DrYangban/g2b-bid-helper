@@ -112,6 +112,16 @@ test("revisions, cancellations and persisted progress survive reload without reu
   assert.equal(afterReload.get(sameRevision).items.length,0);
 });
 
+test("a separate price proposal never inherits the electronic bid deadline or method",()=>{
+  const [item] = documentChecklist(makeFacts(["requiredDocument","priceProposal"],
+    ["bidDeadline","2026-12-11 10:00"],["priceMethod","g2b"]));
+  assert.equal(item.duty,"확인 업무");
+  assert.equal(item.entryType,"task");
+  assert.equal(item.due,"");
+  assert.equal(item.method,"");
+  assert.equal(item.sources.length,1);
+});
+
 test("IT manufacturer proof and facility 85-point score remain local and do not become eligibility proofs",()=>{
   const evidence = makeFacts(["technicalSupportProof","manufacturer"],["awardThreshold",85]);
   const review = evaluateEligibility(notice,demoCompanies.it,evidence);
