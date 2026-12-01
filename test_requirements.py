@@ -172,6 +172,37 @@ class RulesTest(unittest.TestCase):
         self.assertNotIn(("requiredDocument", "priceProposal"), docs)
 
 
+class DetailedProcurementTest(unittest.TestCase):
+    def test_separate_prices_and_usb(self):
+        from requirement_rules import procurement_details
+        details = procurement_details(parts(
+            "제안서 제출서류",
+            "정성제안서 1부",
+            "① 정성제안서 1부",
+            "② 정량제안서 1부",
+            "③ 가격제안서 1부(밀봉제출)",
+            "가격제안서 제출기간(인편 또는 우편): 가격입찰서 제출 마감일 15:00까지",
+            "심사용 제안서 인쇄본 【7】부와 USB【1】매는 담당 부서에 직접 제출한다.",
+        )["parts"])
+        self.assertTrue(any(item["name"] == "정량제안서" and item["duty"] == "필수" for item in details))
+        self.assertTrue(any(item["name"] == "USB" and item["copies"] == 1 for item in details))
+        route = next(item for item in details if item["kind"] == "route" and item["name"] == "별도 가격제안서")
+        self.assertEqual((route["deadline"], route["method"]), ("가격입찰 마감일 15:00", "인편 또는 우편"))
+        self.assertFalse(any(item["kind"] == "route" and item["name"] == "전자입찰서" for item in details))
+
+    def test_large_document_keeps_late_required_list_and_opt_out(self):
+        from requirement_rules import procurement_details
+        details = procurement_details(parts(*(["다른 내용"]*220),
+            "제출서류",
+            "1. 직접생산확인증명서 1부",
+            "2. 제안요약서 1부(선택사항)",
+            "3. 가격제안서는 제출하지 않아도 됩니다.",
+        )["parts"])
+        self.assertIn(("직접생산확인증명서","필수",222), [(d["name"],d.get("duty"),d["at"]["paragraph"]) for d in details])
+        self.assertIn(("제안요약서","선택",223), [(d["name"],d.get("duty"),d["at"]["paragraph"]) for d in details])
+        self.assertFalse(any(d["name"] == "별도 가격제안서" for d in details))
+
+
 class IndexTest(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 11, 24, tzinfo=timezone.utc)

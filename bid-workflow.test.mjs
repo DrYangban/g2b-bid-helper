@@ -122,6 +122,29 @@ test("a separate price proposal never inherits the electronic bid deadline or me
   assert.equal(item.sources.length,1);
 });
 
+test("independently sourced prices, channels and paper copies remain separate",()=>{
+  const evidence = {...makeFacts(["bidDeadline","2026-12-11 10:00"]),details:[
+    {kind:"document",name:"가격입찰서",phase:"입찰",duty:"필수",source:{url}},
+    {kind:"document",name:"별도 가격제안서",phase:"입찰",duty:"필수",copies:1,source:{url}},
+    {kind:"route",name:"전자입찰서",deadline:"2026-12-11 10:00",method:"나라장터 전자 제출",source:{url}},
+    {kind:"route",name:"별도 가격제안서",deadline:"가격입찰 마감일 15:00",method:"인편 또는 우편",source:{url}},
+  ]};
+  const [electronic,sealed] = documentChecklist(evidence);
+  assert.equal(electronic.due,"2026-12-11 10:00");
+  assert.equal(sealed.due,"2026-12-11 15:00");
+  assert.equal(sealed.method,"인편 또는 우편");
+  assert.equal(sealed.copies,1);
+});
+
+test("approved excerpts require matching quotations, locations and numbers",async()=>{
+  const {approvedReportSections} = await import("./site/ai-service.js");
+  const text = "참가 서류는 원본 7부를 방문 제출한다.";
+  const item = (summary,page) => ({summary,basis:[{quote:text,sourceUrl:url,location:{page}}]});
+  const checked = approvedReportSections({documents:[item("원본 7부 방문",2),item("원본 9부",2),item("원본 7부",3)]},
+    [{url,text,location:{page:2}}]);
+  assert.deepEqual(checked.documents.map(x=>x.summary),["원본 7부 방문"]);
+});
+
 test("IT manufacturer proof and facility 85-point score remain local and do not become eligibility proofs",()=>{
   const evidence = makeFacts(["technicalSupportProof","manufacturer"],["awardThreshold",85]);
   const review = evaluateEligibility(notice,demoCompanies.it,evidence);

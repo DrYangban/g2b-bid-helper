@@ -571,4 +571,205 @@ def summarize_public_document(parsed):
         fields["documents"]["findings"] = [fact for fact in fields["documents"]["findings"]
                                              if (fact["type"], fact["value"]) != ("requiredDocument", "pledge")]
     fields["typed"] = {"status": "found", "findings": list(found.values()), "conflicts": sorted(conflicts)}
+    fields["localDetails"] = procurement_details(parsed.get("parts", []))
     return fields
+
+
+# This catalogue stays in the browser. The external fact protocol still uses its closed vocabulary.
+SUBMISSION_NAMES = {
+    "입찰참가신청서": r"입찰\s*참가\s*(?:등록|신청)?\s*신청서",
+    "입찰보증금 지급각서": r"입찰\s*보증금\s*(?:지급|납부(?:이행)?)\s*각서",
+    "경쟁입찰참가자격등록증": r"(?:경쟁\s*)?입찰\s*참가\s*자격\s*등록증",
+    "위탁급식 운영실적 현황표": r"위탁\s*급식\s*운영\s*실적\s*현황표",
+    "학교급식 실시 확인서": r"학교\s*급식\s*실시\s*확인서",
+    "학교급식 수행 조직 현황": r"학교\s*급식\s*수행\s*조직\s*현황",
+    "사업 수행 참여인력 보유현황": r"사업\s*수행\s*참여\s*인력\s*보유\s*현황",
+    "조리종사원 예상 인건비 내역": r"조리\s*종사원\s*(?:예상\s*)?인건비\s*내역",
+    "현장 인력 운영 확약서": r"현장\s*인력\s*운영\s*확약서",
+    "신용평가등급 확인서": r"신용\s*평가\s*등급\s*확인서",
+    "재무제표 증명원": r"(?:최근\s*년도\s*)?재무\s*제표\s*증명원",
+    "근로조건 이행 확약서": r"근로\s*조건\s*이행\s*확약서",
+    "사용인감계": r"사용\s*인감계",
+    "인감증명서": r"(?:법인\s*)?인감\s*증명서",
+    "사업자등록증": r"사업자\s*등록증(?:\s*사본)?",
+    "법인등기부등본": r"법인\s*등기\s*(?:부\s*)?(?:등본|사항\s*증명서)",
+    "납세 증명서": r"국세.{0,15}지방세.{0,14}(?:납세|완납)\s*증명",
+    "4대보험 완납증명서": r"4\s*대\s*보험.{0,10}완납\s*증명",
+    "직접생산확인증명서": r"직접\s*생산\s*(?:확인\s*)?증명서",
+    "소프트웨어사업자 확인서": r"소프트웨어\s*사업자(?:\s*\([^)]{1,50}\))?\s*확인서",
+    "소프트웨어사업자 일반현황 관리확인서": r"소프트웨어\s*사업자\s*일반\s*현황\s*관리\s*확인서",
+    "기업 규모 확인서": r"(?:중\s*[·ㆍ․‧]?\s*소기업|소기업|소상공인).{0,20}확인서",
+    "실적증명서": r"(?:사업\s*)?실적\s*증명서",
+    "보안서약서": r"보안\s*서약서",
+    "청렴계약 이행서약서": r"청렴\s*(?:계약\s*)?(?:이행\s*)?서약서",
+    "위임장": r"위임장",
+    "재직증명서": r"재직\s*증명서",
+}
+SUBMIT_DOCUMENT = {
+    "가격입찰서": r"(?:전자\s*)?가격\s*입찰서|전자\s*입찰서|전자\s*견적서|가격\s*견적서",
+    "별도 가격제안서": r"(?:입찰\s*)?가격\s*제안서",
+    "정성제안서": r"정성(?:적)?\s*(?:평가\s*)?제안서",
+    "정량제안서": r"정량(?:적)?\s*(?:평가\s*)?제안서",
+    "심사용 인쇄본 제안서": r"(?:심사|평가)\s*용?\s*제안서(?:\s*인쇄본)?|제안서\s*인쇄본",
+    "기술제안서": r"기술\s*제안서|제안요청서\s*\(증빙\s*서류\s*포함\)",
+    "제안요약서": r"제안\s*요약서",
+    "과업 제안서": r"과업\s*제안서",
+    "제안서": r"제안서(?!\s*(?:작성|평가|제출\s*내역|공모안))",
+    "USB": r"USB",
+}
+DETAIL_HEADER = re.compile(r"(?:제출|신청|등록|사전)\s*(?:\(\s*신청\s*\)\s*)?(?:서류|목록)|구비\s*서류|서류\s*제출|(?:정성|정량)\s*평가\s*서류")
+DETAIL_ITEM = r"(?:[0-9]{1,2}[.)]|\([0-9]{1,2}\)|[①-⑳]|[가-하][.)])"
+SEPARATE_ITEM = re.compile(r"\s{2,}(?=" + DETAIL_ITEM + r"\s*[가-힣A-Za-z])")
+DETAIL_END = re.compile(r"^\s*(?:\d{1,2}[.)]|[가-하][.)])\s*(?:입찰\s*(?:방법|무효|보증금(?:\s*및|\s*납부))|낙찰자?\s*결정|예정\s*가격|개찰|질의|제안서\s*평가|협상)")
+NOT_DOC = re.compile(r"미제출|미\s*제출|제출\s*(?:불필요|불요|하지\s*않|할\s*필요가\s*없)|예시|세부사항|방법을\s*참조")
+SME_SCOPE = re.compile(r"중\s*[·ㆍ‧․･・]?\s*소\s*기업(?!\s*(?:법|기본법|제품|범위|공공구매|간\s*경쟁))")
+SPECIFIC_SMALL = re.compile(r"(?<!중)소기업|소상공인")
+ROUTE_LABELS = (
+    ("별도 가격제안서", r"가격\s*제안서"),
+    ("심사용 인쇄본", r"심사\s*용\s*(?:인쇄본\s*)?제안서|제안서\s*인쇄본"),
+    ("기술제안서", r"기술\s*제안서"),
+    ("전자입찰서", r"전자\s*(?:입찰|견적)(?:서)?|가격\s*입찰서|투찰"),
+    ("제안서", r"제안서"),
+)
+ROUTE_METHODS = (
+    ("인편 또는 우편", r"인편\s*(?:또는|·|/)\s*우편|우편\s*(?:또는|·|/)\s*인편"),
+    ("직접 방문", r"직접\s*(?:방문|제출)|방문\s*(?:제출|접수)"),
+    ("e-발주시스템", r"e[-‑–]?\s*발주"),
+    ("나라장터 전자 제출", r"나라장터|국가종합전자조달시스템|전자적으로|온라인으로|G2B"),
+)
+
+
+def _detail_rows(parts):
+    for part in parts:
+        lines = part["text"].splitlines()
+        # Two-up PDFs place unrelated left/right reading flows on the same physical page.
+        wide = [re.split(r"(?<=\S) {22,}(?=\S)", line, maxsplit=1) for line in lines]
+        if sum(len(row) == 2 and len(line) >= 108 for line,row in zip(lines,wide)) >= 5:
+            lines = [row[0] for row in wide] + ["[열 구분]"] + [row[1] for row in wide if len(row) == 2]
+        columns = [[line] for line in lines]
+        splits = [SEPARATE_ITEM.split(line, maxsplit=1) for line in lines]
+        if sum(len(row) == 2 for row in splits) >= 3:
+            first = next(i for i, row in enumerate(splits) if len(row) == 2)
+            last = len(splits) - 1 - next(i for i, row in enumerate(reversed(splits)) if len(row) == 2)
+            columns = [[row[0]] for row in splits[:last+1]] + [[row[1]] for row in splits[first:last+1] if len(row) == 2] + columns[last+1:]
+        clean = [re.sub(r"[①-⑳]", lambda mark: f"({ord(mark[0])-9311})", row[0]) for row in columns]
+        yield from _rows([{**part, "text": "\n".join(clean)}])
+
+
+def procurement_details(parts):
+    result = {}
+    section, stage, previous, previous_at = 0, "입찰", "", {}
+    qualification = 0
+    route_context, route_rows = "", 0
+
+    def save(kind, name, at, **attrs):
+        identity = (kind, name, tuple(attrs.items()))
+        if identity not in result and len(result) < 96:
+            result[identity] = {"kind": kind, "name": name, "at": at, **attrs}
+
+    for row, at in _detail_rows(parts):
+        if row == "[열 구분]":
+            section, qualification, stage, previous = 0, 0, "입찰", ""
+            route_context, route_rows = "", 0
+            continue
+        same = (at.get("page"), at.get("section")) == (previous_at.get("page"), previous_at.get("section"))
+        if not same and "page" in at:
+            route_context, route_rows = "", 0
+        pair = previous + " " + row if same else row
+        previous, previous_at = row, at
+        if DETAIL_END.match(row):
+            section = qualification = 0
+            route_context, route_rows = "", 0
+        if PUBLIC_ELIGIBILITY.match(row):
+            qualification = 45
+        if DETAIL_HEADER.search(row) and not NOT_DOC.search(row):
+            section = 32
+            qualification = 0
+            stage = "낙찰·계약" if re.search(r"적격심사|낙찰자|계약\s*(?:체결|상대자)", row) else "입찰"
+        listed = bool(section and re.search(r"^\s*(?:[-·•✓]|" + DETAIL_ITEM + r")\s*", row))
+        explicit = bool(re.search(r"제출|투찰", row) and (EXPLICIT_DOCUMENT_DUTY.search(row) or
+            re.search(r"전자적으로만|필수|직접\s*제출|도착|제출은\s*반드시|제출\s*기간", row)))
+        optional = bool(re.search(r"선택\s*(?:사항|제출)|임의\s*제출", row))
+        conditional = bool(re.search(r"대리인|해당자|해당하는\s*경우|개인\s*사업자|법인(?:인|에)\s*(?:경우|한함)", row))
+        effective_stage = "낙찰·계약" if re.search(r"(?:낙찰자|계약상대자).{0,50}제출|적격심사\s*서류\s*제출", row) else stage
+        if (listed or explicit or optional) and not NOT_DOC.search(row) and not re.search(
+            r"간주|갈음|제출\s*확인|제출\s*여부|제출내역|제출을\s*완료한\s*후|유출|발표\s*시", row
+        ):
+            matches = [(name, match) for name, regex in SUBMIT_DOCUMENT.items()
+                       if (match := re.search(regex, row, re.I))]
+            compound = len(matches) > 1 and re.search(r"제안서.{0,8}및|입찰서.{0,8}와", row)
+            if not compound and len(matches) > 1:
+                matches = ([item for item in matches if item[0] in ("심사용 인쇄본 제안서","USB")]
+                           if any(item[0] == "USB" for item in matches) else matches[:1])
+            if listed or optional:
+                matches += [(name, match) for name, regex in SUBMISSION_NAMES.items() if (match := re.search(regex,row))]
+            for name, match in matches:
+                quantity = re.match(r"[\s(【\[]*(\d{1,2})[\s)\]】]*(?:부|매|식)(?=\s|[)\]】,.(]|$)", row[match.end():])
+                if name == "USB" and (not quantity or not re.search(r"심사|평가|인쇄|제안서", row)):
+                    continue
+                if name == "별도 가격제안서" and not re.search(r"밀봉|봉인|우편|인편|별도|서식\s*제?\s*\d", pair):
+                    continue
+                duty = "선택" if optional else "조건부" if conditional or effective_stage != "입찰" else "필수"
+                exception = ("대리인 제출 또는 참석 시" if "대리인" in row else "법인·개인 또는 해당 여부 원문 확인"
+                             if conditional else "적격심사·계약 단계" if effective_stage != "입찰" else
+                             "밀봉 제출" if name=="별도 가격제안서" and re.search(r"밀봉|봉인",row) else "")
+                save("document", name, at, duty=duty, phase=effective_stage, copies=int(quantity[1]) if quantity else 0, condition=exception)
+        if qualification:
+            scope = ("wide" if re.search(r"중기업\s*[·ㆍ‧․･・,]\s*소기업", pair) or SME_SCOPE.search(pair)
+                     else "small" if SPECIFIC_SMALL.search(pair) else "")
+            if scope and "확인서" in pair and re.search(r"소\s*지|확인(?!서)|유효|발급", pair) and \
+                    not re.search(r"추정\s*가격|우선\s*조달\s*계약", pair):
+                save("qualification", "기업 규모 증빙", at, scope=scope,
+                     condition="적격심사 서류제출 마감일까지 발급" if "적격심사" in pair and "발급" in pair else "")
+            if (code := CODE.search(pair)) and re.search(r"등록(?:한|증|업체|하여)|신고.{0,12}(?:필|업체)", pair):
+                save("qualification","업종 등록",at,code=code[1],condition="복합·대체 조건 원문 확인")
+            if "공동" in row and re.search(r"금지|불허|허용하지|불가", row):
+                save("qualification","공동수급 불허",at)
+            if (count := re.search(r"(\d{1,3})\s*건\s*이\s*상",pair)) and \
+                    (years := EXPERIENCE.search(pair)) and re.search(r"완료|실적",pair) and not re.search(r"평가|배점|가점",pair):
+                save("qualification","입찰 실적 조건",at,condition=f"최근 {years[1]}년 내 {count[1]}건 이상 · 인정 범위와 기준일 원문 확인")
+            if re.search(r"책임\s*연구원|전담\s*인력|총괄\s*책임자",pair) and re.search(r"학위|경력|자격증|상근",pair):
+                save("qualification","입찰 인력 조건",at,condition="학위 또는 경력·재직 요건 원문 확인")
+            if re.search(r"다음\s*중|어느\s*하나|모두\s*갖춘",row):
+                save("qualification","복합 자격 조건",at,condition="선택 가능한 조건 또는 동시에 갖춰야 할 요건의 범위를 원문에서 확인")
+        if re.search(r"하\s*도\s*급|공동\s*(?:수급|계약)", row) and re.search(r"불허|불가|허용하지|해당없음|해당 없음", row):
+            save("qualification","하도급 불허" if re.search(r"하\s*도\s*급", row) else "공동수급 불허",at)
+        if re.search(r"(?:전부|주요\s*부분).{0,28}하도급.{0,16}(?:없|불허)|하도급은", pair) and "서면 승인" in pair:
+            save("qualification","주요 부분 하도급 금지",at,condition="일부 업무는 사전 서면 승인")
+        if re.fullmatch(HEADING_PREFIX.lstrip("^")+r"(?:기술\s*제안서|제안서|가격\s*제안서|(?:가격|전자)\s*입찰서)(?:\s*제출)?",row):
+            route_context = next(name for name, pattern in ROUTE_LABELS if re.search(pattern,row))
+            route_rows = 7
+        table_route = re.match(r"^\s*(?:기술\s*제안서|가격\s*입찰서)\s+20\d{2}",row)
+        if table_route or "제출" in row or "접수" in row or "투찰" in row:
+            kinds = [name for name, pattern in ROUTE_LABELS if re.search(pattern,row)]
+            direct = bool(kinds)
+            if "제안서" in kinds and any(k in kinds for k in ("별도 가격제안서","심사용 인쇄본","기술제안서")):
+                kinds.remove("제안서")
+            method = next((name for name,pattern in ROUTE_METHODS if re.search(pattern,row,re.I)), "")
+            when = _dates(re.sub(r"(\d{1,2}:\d{2})(?=20\d{2}[./])",r"\1 ",row))
+            deadline = when[-1] if when and len(when[-1]) > 10 and (len(when)>1 or re.search(r"마감|까지",row)) else ""
+            relative = re.search(r"가격\s*입찰서\s*제출\s*마감일\s*(\d\d:\d\d)",row)
+            if relative and "별도 가격제안서" in kinds and not deadline:
+                kinds = ["별도 가격제안서"]
+                deadline = "가격입찰 마감일 "+relative[1]
+            if not kinds and route_rows and re.search(r"제출\s*(?:기간|방법|장소|처)|접수\s*방법|마감",row):
+                kinds = [route_context]
+            if re.search(r"우편|방문",row) and re.search(r"(?:방문|우편)\s*접수\s*불가",row):
+                method = "나라장터 전자 제출" if re.search(ROUTE_METHODS[-1][1],row) else ""
+            place_match = re.search(r"제출\s*(?:장소|처)\s*[:：]\s*([가-힣A-Za-z0-9·\s()-]{3,78})",row)
+            place = place_match[1].strip() if place_match and not re.search(r"연락|담당|전화|계좌|\d{3,}",place_match[1]) else ""
+            if (len(kinds) == 1 or len(kinds)==2 and set(kinds)=={"제안서","전자입찰서"} and "제출기간" in row) and \
+                    (method or deadline or place) and not NOT_DOC.search(row) and not re.search(
+                    r"가급적|이후|개찰|전일까지|접수증|매뉴얼|당일(?:\s*\(\d|\s*\d)|가격제안서를\s*제외",row):
+                for kind in kinds:
+                    save("route", kind, at, method=method, deadline=deadline,place=place,direct=direct)
+        if re.search(r"심사용\s*제안서|제안서\s*인쇄본",row) and re.search("USB",row,re.I):
+            copies = re.search(r"[\[【]?\s*(\d{1,2})\s*[\]】]?\s*부",row)
+            media = re.search(r"USB\s*[\[【]?\s*(\d{1,2})\s*[\]】]?\s*매",row,re.I)
+            if copies and media:
+                save("document","심사용 인쇄본 제안서",at,duty="필수",phase="입찰",copies=int(copies[1]),condition="")
+                save("document","USB",at,duty="필수",phase="입찰",copies=int(media[1]),condition="심사용 인쇄본과 함께 제출")
+        section = max(0, section-1)
+        qualification = max(0, qualification-1)
+        route_rows = max(0, route_rows-1)
+    return list(result.values())
