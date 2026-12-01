@@ -1,11 +1,11 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
-import { mountRecommendations } from "./recommendation-view.js?v=11";
-import { mountWorkspace } from "./bid-workspace-view.js?v=11";
-import { mountAgentWorkflow } from "./agent-workflow-view.js?v=11";
+import { mountRecommendations } from "./recommendation-view.js?v=12";
+import { mountWorkspace } from "./bid-workspace-view.js?v=12";
+import { mountAgentWorkflow } from "./agent-workflow-view.js?v=12";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=5b1";
-import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=10";
-import { aiReportButton } from "./ai-report.js?v=10";
+import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=12";
+import { aiReportButton } from "./ai-report.js?v=12";
 
 const fields = [
   ["공고명", "title"],

@@ -92,7 +92,14 @@ export function documentEvidence(result) {
     if (basis && result.files?.[index]?.[2]) basis.version = result.files[index][2];
     return fact && basis ? [{type,value,text:fact.text,source:basis}] : [];
   });
-  return {kind:"document",partial:true,facts,files:result.files?.map(([url,state,digest])=>[url,state,digest ?? ""]) ?? [],
+  const details = (result.details ?? []).flatMap(({doc,where,...item})=>{
+    const file = result.sources?.[doc];
+    const location = factLocation(where);
+    const basis = location && file && source(file.sourceUrl,file.filename,location);
+    return basis && ["document","qualification","route"].includes(item.kind) ? [{...item,source:basis}] : [];
+  });
+  return {kind:"document",partial:true,facts,details,detailVersion:result.detailVersion,
+    files:result.files?.map(([url,state,digest])=>[url,state,digest ?? ""]) ?? [],
     coverage:result.coverage, conflicts:result.conflicts ?? []};
 }
 
@@ -253,7 +260,13 @@ export function evaluateEligibility(notice, profile, evidence = {facts:[]}) {
       reason:conflict ? "API와 문서의 범위가 다르거나 여러 조건의 연결을 확인해야 합니다." : reasons[final],
       source:basis,aiVerified});
   };
+  const sizeDetails = (evidence.details ?? []).filter(item=>item.kind==="qualification" && item.name==="기업 규모 증빙");
+  const sizeScopes = new Set(sizeDetails.map(item=>item.scope));
+  const explicitWide = sizeScopes.has("wide");
+  const sizeConflict = explicitWide && sizeScopes.has("small");
+  const sizeTiming = sizeDetails.find(item=>item.condition);
   for (const fact of evidence.facts) {
+    if (explicitWide && ["companyRequired","licenseRequired"].includes(fact.type) && fact.value==="small") continue;
     const mapped = conditionFor(fact);
     if (!mapped) continue;
     const [category,condition] = mapped;
@@ -262,6 +275,15 @@ export function evaluateEligibility(notice, profile, evidence = {facts:[]}) {
     if (["experienceRequired","experienceYears","experienceCount"].includes(fact.type) &&
         evidence.facts.some(item=>item.type === "experienceComparable")) continue;
     add(category,fact.text,condition,fact.source,fact.aiVerified,category === "region" && regionConflict);
+  }
+  if (explicitWide && (sizeConflict || !evidence.facts.some(fact=>fact.type==="companyRequired" && ["sme","smeWide"].includes(fact.value)))) {
+    add("company",(sizeConflict ? "중소기업과 소기업 문구가 함께 표시됨" : "중소기업 범위의 기업 규모 증빙")+" · "+
+      (sizeTiming?.condition || "적용 범위와 발급기한 원문 확인"),
+      unknown,(sizeTiming ?? sizeDetails.find(item=>item.scope==="wide"))?.source);
+  }
+  for (const item of (evidence.details ?? []).filter(item=>item.kind==="qualification" && item.name==="업종 등록")) {
+    if (rows.some(row=>row.category==="industry" && row.text.includes(item.code))) continue;
+    add("industry","원문 등록 업종 "+item.code+" · "+item.condition,unknown,item.source);
   }
   if (api.permittedRegions?.length && (regionConflict || !regionFacts.length)) {
     if (nationwide && !regionConflict) rows.push({category:"region",text:"API 참가가능 지역 전국",status:"na",
@@ -327,6 +349,57 @@ export function documentChecklist(evidence, existing = []) {
     generated.set(id,{id,origin:"system",entryType:isTask || price ? "task" : "document",title,duty,due,method,state:old?.version === version ? old.state : "todo",
       note:old?.note ?? "", edits:old?.version === version ? old.edits : undefined,
       sources:[fact.source,deadlineFact?.source,channel?.source].filter(Boolean),version});
+  }
+  const details = evidence?.details ?? [];
+  const routes = details.filter(item=>item.kind==="route");
+  const detailed = new Map();
+  for (const item of details.filter(item=>item.kind==="document")) {
+    const id = "detail:"+item.phase+":"+item.name;
+    const earlier = detailed.get(id);
+    if (earlier && (earlier.duty !== item.duty || earlier.condition && item.condition && earlier.condition !== item.condition ||
+        earlier.copies && item.copies && earlier.copies !== item.copies)) {
+      detailed.set(id,{...earlier,duty:"확인 업무",condition:"제출 의무 또는 부수가 다른 원문 위치를 확인",copies:0,
+        sources:[...earlier.sources,item.source]});
+      continue;
+    }
+    if (!earlier || !earlier.copies && item.copies || !earlier.condition && item.condition) {
+      detailed.set(id,{...earlier,...item,copies:item.copies || earlier?.copies,
+        condition:item.condition || earlier?.condition,sources:[...(earlier?.sources ?? []),item.source]});
+    }
+  }
+  for (const [id,item] of detailed) {
+    const routeName = {"가격입찰서":"전자입찰서","심사용 인쇄본 제안서":"심사용 인쇄본",USB:"심사용 인쇄본"}[item.name] ?? item.name;
+    const matching = item.phase==="입찰" ? routes.filter(route=>route.name===routeName) : [];
+    const possible = key=>{
+      const found = matching.filter(route=>route[key]);
+      return found.some(route=>route.direct) ? found.filter(route=>route.direct) : found;
+    };
+    const confirmed = key=>{
+      const found = possible(key);
+      return new Set(found.map(route=>route[key])).size===1 ? found[0] : undefined;
+    };
+    const typedBid = uniqueFact(facts,"bidDeadline");
+    const electronic = matching.length && routeName==="전자입찰서" ? typedBid : undefined;
+    const deadline = confirmed("deadline"), channel = confirmed("method"), place = confirmed("place");
+    const disputed = new Set(possible("deadline").map(route=>route.deadline)).size > 1;
+    let due = disputed || electronic && deadline && electronic.value !== deadline.deadline ? "" :
+      deadline?.deadline ?? electronic?.value ?? "";
+    const sameDay = typedBid && due.match(/^가격입찰 마감일 (\d\d:\d\d)$/u);
+    if (sameDay) due = typedBid.value.slice(0,10)+" "+sameDay[1];
+    const method = channel?.method ?? "";
+    const sources = [item.source, ...item.sources,deadline?.source,channel?.source,place?.source,
+      electronic?.source,sameDay && typedBid.source].filter(Boolean)
+      .filter((source,index,list)=>list.findIndex(value=>JSON.stringify(value)===JSON.stringify(source))===index);
+    const version = JSON.stringify([sources,due,method,place?.place,item.copies,item.duty,item.condition]);
+    const old = previous.get(id);
+    generated.set(id,{id,origin:"system",entryType:"document",title:item.name,duty:item.duty,due,method,
+      stage:item.phase,place:place?.place,condition:item.condition,copies:item.copies||undefined,state:old?.version===version ? old.state : "todo",
+      note:old?.note ?? "",edits:old?.version===version ? old.edits : undefined,sources,version});
+  }
+  if (Array.from(detailed.values()).some(item=>["가격입찰서","별도 가격제안서"].includes(item.name))) {
+    for (const [id,item] of generated) if (id.startsWith("doc:") && id.endsWith(":priceProposal") &&
+        Array.from(detailed.values()).some(detail=>detail.name==="별도 가격제안서") &&
+        Array.from(detailed.values()).some(detail=>detail.name==="가격입찰서")) generated.delete(id);
   }
   return [...generated.values(),...existing.filter(item=>item.origin === "user")];
 }

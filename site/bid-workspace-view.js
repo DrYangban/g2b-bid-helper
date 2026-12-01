@@ -1,12 +1,12 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
 import { readBidPrice, rankNotices, prepareNotices } from "./recommendation-engine.js";
-import { getRequirementReview } from "./requirement-view.js?v=10";
-import { analyzePublicNotice } from "./requirement-analysis.js?v=10";
+import { getRequirementReview } from "./requirement-view.js?v=12";
+import { analyzePublicNotice } from "./requirement-analysis.js?v=12";
 import { addVerifiedAi, categories, dateTime, documentChecklist, documentEvidence, evaluateEligibility, latestNotices,
   noticeKey, noticeVersion, participation, preparationStates, progressOf, publishedEvidence, revisionWarning,
-  statuses } from "./bid-workflow.js?v=11";
-import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=11";
-import { recordAgentRun, superviseRun } from "./agent-records.js?v=11";
+  statuses } from "./bid-workflow.js?v=12";
+import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=12";
+import { recordAgentRun, superviseRun } from "./agent-records.js?v=12";
 
 const byId = id => document.getElementById(id);
 const make = (tag,text = "",className = "") => {
@@ -155,6 +155,8 @@ export function mountWorkspace(getProfile, aiAction, agentAction) {
       make("p",(item.origin === "system" ? "시스템 추출" : "사용자 추가")+" · "+item.duty+
         (Object.keys(edits).length ? " · 사용자 수정 있음" : ""),"form-note"),
       make("p","제출 기한 "+((edits.due ?? item.due) || "확인 필요")+" · 제출 방법 "+((edits.method ?? item.method) || "확인 필요")));
+    if (item.stage) card.append(make("p",[item.stage,item.place,item.copies ? item.copies+(item.title==="USB" ? "매" : "부") : "",
+      item.condition].filter(Boolean).join(" · ")));
     for (const ref of item.sources ?? []) card.append(basisLink(ref), document.createElement("br"));
     if (item.origin === "user") card.append(make("p","사용자 작성 항목 · 원문과 대조해 주세요.","form-note"));
     const state = select("준비 상태",preparationStates,item.state,value=>{

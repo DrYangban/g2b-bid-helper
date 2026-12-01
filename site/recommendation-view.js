@@ -2,9 +2,9 @@ import { businessRegions, industries, workFields } from "./industry-catalog.js";
 import { prepareNotices, priceRange, rankNotices, splitPreferences } from "./recommendation-engine.js";
 import { cellValue, detailUrl, noticeLink, saveCsv } from "./bid-ui.js";
 import { attachmentButton } from "./attachment-view.js?v=5b1";
-import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=10";
-import { aiReportButton } from "./ai-report.js?v=10";
-import { profileExtraFields } from "./bid-workflow.js?v=11";
+import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=12";
+import { aiReportButton } from "./ai-report.js?v=12";
+import { profileExtraFields } from "./bid-workflow.js?v=12";
 import { demoCompanies } from "./demo-company-profiles.js?v=9";
 
 const storageKey = "g2b-bid-helper:company-profile:v1";

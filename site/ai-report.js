@@ -1,10 +1,10 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
 import { reasonLabels } from "./attachment-preview.js?v=5b1";
-import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=10";
+import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=12";
 import { publicGeminiPayload } from "./ai-facts.js?v=9";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
-import { requestAi as request, postAi, rememberPublicReport, hasAiSession, setAiSession, clearAiSession } from "./ai-service.js?v=10";
+import { requestAi as request, postAi, rememberPublicReport, hasAiSession, setAiSession, clearAiSession } from "./ai-service.js?v=12";
 
 const byId = (id) => document.getElementById(id);
 const dialog = byId("ai-report-dialog");

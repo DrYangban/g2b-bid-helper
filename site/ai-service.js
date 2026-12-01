@@ -1,4 +1,6 @@
 import { publicGeminiPayload } from "./ai-facts.js?v=9";
+import { excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
+import { readApprovedAttachment } from "./requirement-analysis.js?v=12";
 
 const service = "https://g2b-bid-helper-ai.kupaksa.workers.dev";
 const reportCache = new Map();
@@ -61,17 +63,45 @@ export function memoryPublicReport(payload) {
   return {...entry.report,mode:"reused",providerCalls:0,modelMilliseconds:0};
 }
 
+export function approvedReportSections(sections, excerpts) {
+  const numbers = value=>value.replace(/(\d),(?=\d{3}\b)/gu,"$1").match(/\d+(?:\.\d+)?/gu) ?? [];
+  return Object.fromEntries(Object.entries(sections ?? {}).map(([name,items])=>[name,
+    items.filter(item=>typeof item.summary==="string" && item.basis?.length &&
+      numbers(item.summary).every(number=>item.basis.some(ref=>typeof ref.quote==="string" && numbers(ref.quote).includes(number))) &&
+      item.basis.every(ref=>excerpts.some(source=>ref.sourceUrl===source.url &&
+        typeof ref.quote==="string" && ref.quote.length>=8 && source.text.includes(ref.quote) &&
+        ["page","section","paragraph","line"].every(key=>ref.location?.[key]===source.location[key]))) )]));
+}
+
 export async function analyzeWorkflowAi(payload, signal) {
   if (!hasAiSession()) throw Error("access_required");
   const outbound = publicGeminiPayload(payload);
-  if (!outbound.facts.length) throw Error("no_public_facts");
   const verified = await requestAi("/v1/approval?"+new URLSearchParams({notice:outbound.notice,public:"1"}),
     {signal:AbortSignal.any([signal,AbortSignal.timeout(8_000)])});
   if (verified.publicFacts && verified.report?.publicFacts) {
     return {...verified.report,mode:"verified",providerCalls:0};
   }
-  if (!verified.automatic) throw Error("not_approved");
   try {
+    if (verified.documents?.length) {
+      const [noticeId,revision] = outbound.notice.split(":");
+      const budget = {remaining:24*1024*1024};
+      const readSignal = AbortSignal.any([signal,AbortSignal.timeout(40_000)]);
+      const documents = [], excerpts = [];
+      for (const doc of verified.documents) {
+        try {
+          const extracted = await readApprovedAttachment({noticeId,revision},doc,budget,readSignal);
+          const texts = selectApprovedExcerpts(extracted.parts,doc.segments);
+          if (await excerptDigest(texts) !== doc.sha256) continue;
+          documents.push({id:doc.id,texts});
+          excerpts.push(...doc.segments.map((segment,index)=>({location:segment.location,url:doc.sourceUrl,text:texts[index]})));
+        } catch { signal.throwIfAborted(); }
+      }
+      if (!documents.length) throw Error("version_mismatch");
+      const report = await postAi({notice:outbound.notice,documents},signal);
+      return {...report,sections:approvedReportSections(report.sections,excerpts),approvedContext:true,partial:true};
+    }
+    if (!verified.automatic) throw Error("not_approved");
+    if (!outbound.facts.length) throw Error("no_public_facts");
     const result = await postAi(outbound,signal);
     rememberPublicReport(payload,result);
     return result;

@@ -1,5 +1,5 @@
-import { causes, roles } from "./agent-workflow.js?v=11";
-import { participation } from "./bid-workflow.js?v=11";
+import { causes, roles } from "./agent-workflow.js?v=12";
+import { participation } from "./bid-workflow.js?v=12";
 
 export const issueStates = {pending:"미검토",reviewed:"확인 완료",waiting:"추가 자료 필요"};
 const min = value => /^(?:\d{1,5})(?:[.]\d{1,2})?$/u.test(String(value)) ? Number(value) : null;

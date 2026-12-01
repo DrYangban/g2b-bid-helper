@@ -8,7 +8,7 @@ const maxDocuments = 3;
 const maxTotalBytes = 24 * 1024 * 1024;
 const metadataOnlyWarnings = new Set(["pdf_layout", "table_linear", "body_only"]);
 let engine, publicEngine;
-const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=10", import.meta.url), { type: "module" });
+const makeEngine = () => new Worker(new URL("./requirement-rules-worker.js?v=12", import.meta.url), { type: "module" });
 
 function candidates(files) {
   const core = files.filter((item) => priorities.includes(item.category));
@@ -172,6 +172,8 @@ export async function analyzePublicNotice(notice, signal, progress, {includeEmpt
       return row;
     }),
     facts: outcome.facts ?? [],
+    details: outcome.details ?? [],
+    detailVersion: outcome.detailVersion,
     conflicts: outcome.conflicts ?? [],
     coverage:{listed:listing.length, selected:selected.length, omitted:listing.length-selected.length,
       status:outcome.status, error:outcome.reason ?? null,
@@ -363,6 +365,8 @@ async function analyzeFiles(selected, omitted, readBuffer, signal, progress, man
     if (publicOnly) {
       const conflicts = new Set();
       result.facts = reportFacts(fields, selected, documents, extracts, conflicts);
+      result.details = localProcurementDetails(fields, selected);
+      result.detailVersion = 1;
       result.conflicts = [...conflicts];
     }
     else result.fields = fields;
@@ -371,4 +375,12 @@ async function analyzeFiles(selected, omitted, readBuffer, signal, progress, man
     signal.throwIfAborted();
     return { ...base, status: "failed", reason: error.message === "rules_timeout" ? error.message : "rules_unavailable" };
   }
+}
+
+export function localProcurementDetails(fieldGroups, files) {
+  return fieldGroups.flatMap((fields, doc) => (fields.localDetails ?? []).flatMap(({at, ...detail}) => {
+    const file = files[doc];
+    const where = at?.page ? [at.page] : [at?.section ?? 0, at?.paragraph];
+    return file && factLocation(where) ? [{...detail,doc,where}] : [];
+  }));
 }

@@ -1,11 +1,11 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
 import { readBidPrice } from "./recommendation-engine.js";
-import { analyzePublicNotice } from "./requirement-analysis.js?v=10";
-import { getRequirementReview } from "./requirement-view.js?v=10";
-import { analyzeWorkflowAi, hasAiSession, memoryPublicReport, setAiSession } from "./ai-service.js?v=10";
-import { causes, roles, runAgentWorkflow, stepLabels } from "./agent-workflow.js?v=11";
-import { categories, dateTime, noticeKey, participation, statuses } from "./bid-workflow.js?v=11";
-import { feedbackColumns, issueStates, workflowColumns, workflowFeedbackRows, workflowKpiRows } from "./agent-records.js?v=11";
+import { analyzePublicNotice } from "./requirement-analysis.js?v=12";
+import { getRequirementReview } from "./requirement-view.js?v=12";
+import { analyzeWorkflowAi, hasAiSession, memoryPublicReport, setAiSession } from "./ai-service.js?v=12";
+import { causes, roles, runAgentWorkflow, stepLabels } from "./agent-workflow.js?v=12";
+import { categories, dateTime, noticeKey, participation, statuses } from "./bid-workflow.js?v=12";
+import { feedbackColumns, issueStates, workflowColumns, workflowFeedbackRows, workflowKpiRows } from "./agent-records.js?v=12";
 
 const byId = id=>document.getElementById(id);
 function node(tag,text="",className="") {
@@ -108,8 +108,12 @@ export function mountAgentWorkflow(workspace) {
       summary.append(row);
     }
     if (!draft.overview.length) summary.append(node("p","문서에 근거한 사업·일정 항목을 확인해야 합니다."));
-    if (draft.aiOverview.length) summary.append(disclosure("동일한 원문 근거를 확인한 AI 요약",
-      ...draft.aiOverview.map(claim=>node("p",claim.summary))));
+    if (draft.aiOverview.length) summary.append(disclosure("원문 근거를 확인한 AI 요약",
+      ...draft.aiOverview.map(claim=>{
+        const line=node("p",claim.summary+" · ");
+        for (const ref of claim.basis ?? []) line.append(origin({url:ref.sourceUrl,label:ref.filename,location:ref.location})," ");
+        return line;
+      })));
 
     const supervisor=node("form","","requirement-group");
     supervisor.append(node("h3","위험과 담당자 확인"),
@@ -134,8 +138,16 @@ export function mountAgentWorkflow(workspace) {
       }));
     const prep=node("section","","requirement-group");
     prep.append(node("h3","제출서류와 준비 체크리스트"));
+    if (draft.localConditions?.length) prep.append(disclosure("원문에서 읽은 제출 경로와 추가 조건",
+      ...draft.localConditions.map(item=>{
+        const line=node("p",[item.name,item.method,item.deadline,item.place,item.code,item.condition].filter(Boolean).join(" · ")+" · ");
+        line.append(origin(item.source));
+        return line;
+      })));
     for (const item of draft.checklist) {
       const line=node("p",item.title+" · "+item.duty+" · "+(item.due || "기한 확인 필요")+" · "+(item.method || "방법 확인 필요")+" · ");
+      if (item.stage) line.append([item.stage,item.place,item.copies ? item.copies+(item.title==="USB" ? "매" : "부") : "",
+        item.condition].filter(Boolean).join(" · ")+" · ");
       for (const source of item.sources ?? []) line.append(origin(source)," ");
       if (item.origin==="user") line.append("사용자 추가");
       prep.append(line);
@@ -196,7 +208,7 @@ export function mountAgentWorkflow(workspace) {
     state.textContent="종합 검토를 실행하고 있습니다.";
     modelForm.hidden=true;
     try {
-      const final=await runAgentWorkflow({...context,notice,useGemini,signal:control.signal},{
+      const final=await runAgentWorkflow({...context,notice,useGemini,preferDetails:true,signal:control.signal},{
         published:getRequirementReview,
         read:(notice,signal)=>analyzePublicNotice(notice,signal,()=>{},{includeEmpty:true}),
         cachedAi:memoryPublicReport,

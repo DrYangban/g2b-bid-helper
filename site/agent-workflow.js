@@ -1,5 +1,5 @@
 import { addVerifiedAi, dateTime, documentChecklist, documentEvidence, evaluateEligibility, noticeKey,
-  publishedEvidence } from "./bid-workflow.js?v=11";
+  publishedEvidence } from "./bid-workflow.js?v=12";
 import { publicFact } from "./ai-facts.js?v=9";
 
 export const roles = {
@@ -38,28 +38,36 @@ function payloadFromEvidence(key,evidence) {
 
 export async function researchNotice(input, services, fresh = false) {
   if (input.warning) return result("review","최신 차수·취소 상태를 확인해야 합니다.",{evidence:missing(),source:"api",readError:null});
-  if (!fresh && input.cached?.facts.length) {
+  if (!fresh && (input.cached?.facts.length || input.cached?.details?.length) &&
+      (!input.preferDetails || input.cached.detailVersion)) {
     return result(input.cached.coverage?.status === "processed" && !input.cached.coverage.omitted ? "done" : "partial",
       "저장된 공고·차수의 근거 "+input.cached.facts.length+"개를 재사용했습니다.",
       {evidence:input.cached,source:"cache",payload:payloadFromEvidence(noticeKey(input.notice),input.cached)});
   }
+  let fallback;
   if (!fresh) {
     const published = await services.published(input.notice).catch(()=>undefined);
     const evidence = publishedEvidence(published);
-    if (evidence.facts.length) return result("partial","공개 사전 처리 근거 "+evidence.facts.length+"개를 불러왔습니다.",
-      {evidence,source:"published"});
+    if (evidence.facts.length) {
+      fallback = result("partial","공개 사전 처리 근거 "+evidence.facts.length+"개를 불러왔습니다.",
+        {evidence,source:"published"});
+      if (!input.preferDetails) return fallback;
+    }
   }
   try {
     const data = await services.read(input.notice,input.signal);
     const evidence = documentEvidence(data);
-    const complete = data.coverage?.status === "processed" && data.coverage?.omitted === 0 && evidence.facts.length;
+    const count = evidence.facts.length+(evidence.details?.length ?? 0);
+    const complete = data.coverage?.status === "processed" && data.coverage?.omitted === 0 && count;
     const error = data.coverage?.error;
-    return result(complete ? "done" : evidence.facts.length ? "partial" : "failed",
-      "첨부 "+(data.coverage?.selected ?? 0)+"건 처리 요청 · 구조화 근거 "+evidence.facts.length+"개",
+    if (!count && fallback) return {...fallback,value:{...fallback.value,readError:error}};
+    return result(complete ? "done" : count ? "partial" : "failed",
+      "첨부 "+(data.coverage?.selected ?? 0)+"건 처리 요청 · 구조화 근거 "+count+"개",
       {evidence,source:"fresh",payload:data,readError:error},error);
   } catch (error) {
     input.signal?.throwIfAborted();
     const key = safeError(error,"attachment_read_failed");
+    if (fallback) return {...fallback,value:{...fallback.value,readError:key}};
     return result("failed","문서 읽기에 실패해 공개 API 자료를 다음 단계로 전달했습니다.",
       {evidence:missing(),source:"api",readError:key},key);
   }
@@ -72,7 +80,7 @@ export async function analyzeEvidence(input, research, services, allowProvider) 
   let calls = 0;
   let mode = "rules";
   let error;
-  if (!input.warning && payload?.facts.length) {
+  if (!input.warning && payload && (payload.facts.length || input.useGemini)) {
     report = services.cachedAi?.(payload);
     if (!report && allowProvider && input.useGemini) {
       try {
@@ -147,13 +155,34 @@ export function critique(input,research,analysis,review) {
     add("industry:group","complex","서로 다른 등록 업종 조건이 함께 있습니다. AND/OR와 적용 대상을 확인하세요.",
       facts.find(fact=>fact.type === "industryAlternative").source);
   }
+  const details = analysis.evidence.details ?? [];
   const docs = facts.filter(fact=>["requiredDocument","optionalDocument","conditionalDocument"].includes(fact.type) && fact.source);
-  if (!docs.length) add("documents:empty","document","확인된 제출서류가 0개입니다. 제출 의무를 원문에서 확인하세요.",undefined,"critical");
-  else if (!docs.some(fact=>fact.type === "requiredDocument")) {
+  const explicitDocs = details.filter(item=>item.kind==="document" && item.duty==="필수" && item.phase==="입찰");
+  const routes = details.filter(item=>item.kind==="route");
+  const reviewRoutes = Object.groupBy(routes,item=>item.name);
+  for (const [name,entries] of Object.entries(reviewRoutes)) {
+    if (["method","deadline"].some(key=>new Set(entries.map(item=>item[key]).filter(Boolean)).size>1)) {
+      add("route:"+name,"complex",name+"의 제출 방법·기한이 여러 가지로 읽혔습니다. 적용 대상을 원문에서 확인하세요.",entries[0].source,"critical");
+    }
+  }
+  const electronic = routes.find(item=>item.name==="전자입찰서" && item.deadline && documentDeadline?.value &&
+    item.deadline!==documentDeadline.value);
+  if (electronic) {
+    mayConflict = true;
+    add("route:electronic-conflict","complex","전자투찰 기한이 자료 안에서 다르게 읽혔습니다. 원문 시각을 확인하세요.",electronic.source,"critical");
+  }
+  const sizes = details.filter(item=>item.name==="기업 규모 증빙");
+  if (new Set(sizes.map(item=>item.scope)).size>1) {
+    add("size:scope","complex","중소기업과 소기업 문구가 함께 있어 참가 대상과 예외를 확인해야 합니다.",sizes[0].source,"critical");
+  }
+  const separate = routes.find(item=>["별도 가격제안서","심사용 인쇄본","기술제안서"].includes(item.name));
+  if (separate) add("separate:submission","complex","전자입찰서와 별도 제출의 시각·방법·장소 및 인쇄본·USB 요건을 각각 확인하세요.",separate.source);
+  if (!docs.length && !explicitDocs.length) add("documents:empty","document","확인된 제출서류가 0개입니다. 제출 의무를 원문에서 확인하세요.",undefined,"critical");
+  else if (!explicitDocs.length && !docs.some(fact=>fact.type === "requiredDocument")) {
     add("documents:required","document","필수로 확인된 제출서류가 없습니다. 조건부 서류와 누락 여부를 확인하세요.");
   }
   const claims = Object.values(analysis.report?.sections ?? {}).flat();
-  const linked = claim => claim.basis?.length && claim.basis.every(ref=>facts.some(fact=>ref.sourceUrl === fact.source?.url &&
+  const linked = claim => analysis.report?.approvedContext || claim.basis?.length && claim.basis.every(ref=>facts.some(fact=>ref.sourceUrl === fact.source?.url &&
     ref.quote === fact.text && !conflicts.includes(fact.type) && !(fact.type==="bidDeadline" && issues.some(item=>item.id==="deadline:api")) &&
     ["page","section","paragraph","line"].every(part=>ref.location?.[part] === fact.source?.location?.[part])));
   const discarded = claims.filter(claim=>!linked(claim)).length;
@@ -172,7 +201,8 @@ export function critique(input,research,analysis,review) {
 export function draftReview(input,analysis,eligibility,risk) {
   const checklist = documentChecklist(analysis.evidence,input.items);
   return result(risk.issues.length ? "partial" : "done","준비 항목 "+checklist.length+"개 · 근거와 담당자 검토를 포함했습니다.",
-    {overview:analysis.overview,aiOverview:risk.verifiedClaims.filter(claim=>claim.summary).slice(0,8),
+    {overview:analysis.overview,aiOverview:risk.verifiedClaims.filter(claim=>claim.summary).slice(0,12),
+      localConditions:(analysis.evidence.details ?? []).filter(item=>item.kind!=="document"),
       eligibility,issues:risk.issues,checklist,sourceNotice:noticeKey(input.notice)});
 }
 
@@ -218,7 +248,7 @@ export async function runAgentWorkflow(input,services) {
     retries = 1;
     stage("manager","running",2,followUp+" · 최대 1회");
     const refreshed = await execute("research",2,()=>researchNotice(input,services,true));
-    if (refreshed.evidence.facts.length) research = refreshed;
+    if (refreshed.evidence.facts.length || refreshed.evidence.details?.length) research = refreshed;
     else {
       const initial = research;
       research = {...initial,readError:refreshed.readError ?? "no_public_facts"};
