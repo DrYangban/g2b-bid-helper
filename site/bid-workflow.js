@@ -313,16 +313,18 @@ export function documentChecklist(evidence, existing = []) {
     if (generated.has(id)) continue;
     const proposal = fact.value === "proposal" || ["proposalCopies","submissionFormat"].includes(fact.type);
     const price = fact.value === "priceProposal";
-    const deadlineFact = proposal ? uniqueFact(facts,"proposalDeadline") : price ? uniqueFact(facts,"bidDeadline") : undefined;
-    const channel = proposal ? uniqueFact(facts,"proposalMethod") : price ? uniqueFact(facts,"priceMethod") : undefined;
+    // The shared evidence label covers both the electronic bid and a separate price proposal.
+    const deadlineFact = proposal ? uniqueFact(facts,"proposalDeadline") : undefined;
+    const channel = proposal ? uniqueFact(facts,"proposalMethod") : undefined;
     const title = isTask ? (fact.type === "technicalSupportProof" || fact.type === "awardThreshold" ? "원문 검토 · " : "")+fact.text :
-      fact.text.slice(fact.text.indexOf(": ")+2);
+      price ? "가격제안서·가격입찰서의 개별 제출 요건 확인" : fact.text.slice(fact.text.indexOf(": ")+2);
     const due = deadlineFact?.value ?? "";
     const method = channel?.text.split(": ").slice(1).join(": ") ?? "";
     const version = JSON.stringify([fact.source,due,method]);
     const old = previous.get(id);
-    const duty = isTask ? (fact.type === "technicalSupportProof" || fact.type === "awardThreshold" ? "확인 업무" : "필수") : documentLabels[fact.type];
-    generated.set(id,{id,origin:"system",entryType:isTask ? "task" : "document",title,duty,due,method,state:old?.version === version ? old.state : "todo",
+    const duty = price || fact.type === "technicalSupportProof" || fact.type === "awardThreshold" ? "확인 업무" :
+      isTask ? "필수" : documentLabels[fact.type];
+    generated.set(id,{id,origin:"system",entryType:isTask || price ? "task" : "document",title,duty,due,method,state:old?.version === version ? old.state : "todo",
       note:old?.note ?? "", edits:old?.version === version ? old.edits : undefined,
       sources:[fact.source,deadlineFact?.source,channel?.source].filter(Boolean),version});
   }

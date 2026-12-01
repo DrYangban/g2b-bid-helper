@@ -1,5 +1,5 @@
 import { addVerifiedAi, dateTime, documentChecklist, documentEvidence, evaluateEligibility, noticeKey,
-  publishedEvidence } from "./bid-workflow.js?v=10";
+  publishedEvidence } from "./bid-workflow.js?v=11";
 import { publicFact } from "./ai-facts.js?v=9";
 
 export const roles = {

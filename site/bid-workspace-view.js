@@ -4,9 +4,9 @@ import { getRequirementReview } from "./requirement-view.js?v=10";
 import { analyzePublicNotice } from "./requirement-analysis.js?v=10";
 import { addVerifiedAi, categories, dateTime, documentChecklist, documentEvidence, evaluateEligibility, latestNotices,
   noticeKey, noticeVersion, participation, preparationStates, progressOf, publishedEvidence, revisionWarning,
-  statuses } from "./bid-workflow.js?v=10";
-import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=10";
-import { recordAgentRun, superviseRun } from "./agent-records.js?v=10";
+  statuses } from "./bid-workflow.js?v=11";
+import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=11";
+import { recordAgentRun, superviseRun } from "./agent-records.js?v=11";
 
 const byId = id => document.getElementById(id);
 const make = (tag,text = "",className = "") => {
