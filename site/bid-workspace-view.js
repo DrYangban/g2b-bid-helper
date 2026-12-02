@@ -1,12 +1,12 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
 import { readBidPrice, rankNotices, prepareNotices } from "./recommendation-engine.js";
-import { getRequirementReview } from "./requirement-view.js?v=12";
-import { analyzePublicNotice } from "./requirement-analysis.js?v=12";
+import { getRequirementReview } from "./requirement-view.js?v=13";
+import { analyzePublicNotice } from "./requirement-analysis.js?v=13";
 import { addVerifiedAi, categories, dateTime, documentChecklist, documentEvidence, evaluateEligibility, latestNotices,
   noticeKey, noticeVersion, participation, preparationStates, progressOf, publishedEvidence, revisionWarning,
-  statuses } from "./bid-workflow.js?v=12";
+  statuses } from "./bid-workflow.js?v=13";
 import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=12";
-import { recordAgentRun, superviseRun } from "./agent-records.js?v=12";
+import { recordAgentRun, superviseRun } from "./agent-records.js?v=13";
 
 const byId = id => document.getElementById(id);
 const make = (tag,text = "",className = "") => {

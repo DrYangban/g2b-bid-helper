@@ -1,4 +1,4 @@
-import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=5b1";
+import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=13";
 import { extractAttachment, maxAttachmentBytes, supportedAttachmentFormats, reasonLabels } from "./attachment-preview.js?v=8";
 import { autoFactCategories, excludedAttachmentName, excludedAttachmentText, factLocation,
   isConversion, maxFactFiles, maxFactRows, pairedOriginal, publicFact } from "./ai-facts.js?v=9";
@@ -139,13 +139,26 @@ export async function analyzeNotice(notice, signal, progress) {
   return analyzeFiles(selected, omitted, download, signal, progress);
 }
 
+export function publicAttachmentCandidates(listing) {
+  if (!listing.some(file => officialAttachmentUrl(file.sourceUrl))) throw Error("attachment_metadata_missing");
+  const files = listing.filter(file => autoFactCategories.includes(file.category) &&
+    ["pdf","hwp","hwpx","docx"].includes(file.format) && officialAttachmentUrl(file.sourceUrl)).slice(0,24);
+  if (!files.length) throw Error("no_supported_attachments");
+  const pool = files.filter(file => !excludedAttachmentName.test(file.filename));
+  if (!pool.length) throw Error("restricted");
+  return {files, pool};
+}
+
+export function publicAttachmentReadError(outcome) {
+  if (outcome.status !== "failed" || ["restricted","rules_timeout","rules_unavailable"].includes(outcome.reason)) return outcome.reason;
+  return outcome.documents.some(({state}) => state.downloaded) ? "attachment_read_failed" : "attachment_download_failed";
+}
+
 export async function analyzePublicNotice(notice, signal, progress, {includeEmpty=false} = {}) {
   progress("attachments");
   const listing = await loadAttachments(notice);
-  const files = listing.filter(file => autoFactCategories.includes(file.category) &&
-    ["pdf","hwp","hwpx","docx"].includes(file.format) && officialAttachmentUrl(file.sourceUrl)).slice(0,24);
   signal.throwIfAborted();
-  const pool = files.filter(file => !excludedAttachmentName.test(file.filename));
+  const {files, pool} = publicAttachmentCandidates(listing);
   const selected = [];
   for (const category of autoFactCategories) {
     const candidates = pool.filter(file => file.category === category);
@@ -155,13 +168,13 @@ export async function analyzePublicNotice(notice, signal, progress, {includeEmpt
       if (file && selected.length < maxFactFiles) selected.push(file);
     }
   }
-  if (!selected.length) throw Error("no_public_files");
   if (!publicEngine) {
     publicEngine = makeEngine();
     publicEngine.postMessage({warm:true});
   }
   const outcome = await analyzeFiles(selected, files.length - selected.length, download, signal, progress, false, true);
-  if (!includeEmpty && !outcome.facts?.length) throw Error(outcome.reason ?? "no_public_facts");
+  const reason = publicAttachmentReadError(outcome);
+  if (!includeEmpty && !outcome.facts?.length) throw Error(reason ?? "no_public_facts");
   return {
     notice: notice.noticeId + ":" + notice.revision,
     sources: selected.map(({sourceUrl,filename})=>({sourceUrl,filename})),
@@ -176,7 +189,7 @@ export async function analyzePublicNotice(notice, signal, progress, {includeEmpt
     detailVersion: outcome.detailVersion,
     conflicts: outcome.conflicts ?? [],
     coverage:{listed:listing.length, selected:selected.length, omitted:listing.length-selected.length,
-      status:outcome.status, error:outcome.reason ?? null,
+      status:outcome.status, error:reason ?? null,
       documents:outcome.documents.map(({filename,sourceUrl,state})=>({filename,sourceUrl,status:state.status,reason:state.reason}))},
   };
 }

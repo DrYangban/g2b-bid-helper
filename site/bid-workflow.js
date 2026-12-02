@@ -1,6 +1,6 @@
 import { businessRegions } from "./industry-catalog.js";
 import { publicFact, factLocation } from "./ai-facts.js?v=9";
-import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
+import { officialAttachmentUrl } from "./attachment-source.js?v=13";
 
 export const categories = {
   region:"지역 제한", industry:"등록 업종", license:"필수 면허·자격", company:"기업 규모",

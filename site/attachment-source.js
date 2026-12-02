@@ -30,13 +30,16 @@ export async function loadAttachments(notice) {
         if (index.collectedAt !== time || index.status !== "available" || !index.notices || Array.isArray(index.notices)) {
           throw Error("attachment_index_unavailable");
         }
-        return index.notices;
+        return index;
       }).catch(() => {
         if (manifest === request) manifest = undefined;
         throw Error("attachment_index_unavailable");
       });
     manifest = request;
   }
-  const files = (await manifest)[notice.noticeId + ":" + notice.revision];
+  const index = await manifest;
+  const files = index.notices[notice.noticeId + ":" + notice.revision];
+  if (Array.isArray(files) && files.some(file => officialAttachmentUrl(file.sourceUrl))) return files;
+  if (index.dedicatedStatus === "unavailable") throw Error("attachment_index_partial");
   return Array.isArray(files) ? files : [];
 }

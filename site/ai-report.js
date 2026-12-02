@@ -1,10 +1,10 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
-import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
+import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=13";
 import { reasonLabels } from "./attachment-preview.js?v=5b1";
-import { analyzePublicNotice, readApprovedAttachment } from "./requirement-analysis.js?v=12";
+import { analyzePublicNotice, publicAttachmentCandidates, readApprovedAttachment } from "./requirement-analysis.js?v=13";
 import { publicGeminiPayload } from "./ai-facts.js?v=9";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
-import { requestAi as request, postAi, rememberPublicReport, hasAiSession, setAiSession, clearAiSession } from "./ai-service.js?v=12";
+import { requestAi as request, postAi, rememberPublicReport, hasAiSession, setAiSession, clearAiSession } from "./ai-service.js?v=13";
 
 const byId = (id) => document.getElementById(id);
 const dialog = byId("ai-report-dialog");
@@ -40,6 +40,12 @@ const errors = {
   no_public_facts: "문서를 확인했지만 전송할 수 있는 공개 사실 항목을 추출하지 못했습니다.",
   public_index_unavailable: "공개 첨부 목록을 잠시 불러올 수 없습니다.",
   attachment_index_unavailable: "공고와 일치하는 첨부 목록을 불러올 수 없습니다.",
+  attachment_index_partial: "첨부파일 조회가 일부 실패해 이 공고의 첨부 URL을 확인하지 못했습니다. 나라장터 원문을 열거나 다음 갱신 후 다시 시도하세요.",
+  attachment_metadata_missing: "이 공고의 공개 목록에 다운로드 주소가 있는 첨부가 없습니다. 나라장터 원문에서 확인하세요.",
+  attachment_ai_index_unavailable: "공개 첨부는 있지만 분석 서버의 목록에서 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.",
+  no_supported_attachments: "자동으로 읽을 수 있는 공개 공고문·제안요청서·과업지시서가 없습니다. 나라장터 원문에서 확인하세요.",
+  attachment_download_failed: "공개 첨부 목록은 확인했지만 파일을 다운로드하지 못했습니다. 잠시 뒤 다시 시도하거나 원본을 여세요.",
+  attachment_read_failed: "다운로드한 첨부에서 문서 내용을 읽지 못했습니다. 형식, 암호화 또는 이미지 문서 여부를 원본에서 확인하세요.",
   rules_unavailable: "브라우저의 공개 사실 추출기를 불러올 수 없습니다.",
   input_limit: "허용된 발췌 크기 한도를 넘었습니다.",
 };
@@ -243,6 +249,7 @@ async function runAnalysis(context, controller) {
 
 function showFailure(context, controller, error) {
   const retryable = ["busy","minute_limit","gemini_limit","public_index_unavailable","attachment_index_unavailable",
+    "attachment_ai_index_unavailable","attachment_download_failed",
     "rules_timeout","extraction_timeout","gemini_timeout","gemini_unavailable","gemini_network_error","gemini_connection_failed",
     "request_timeout","service_unavailable","download_timeout","cors_network","http_error"].includes(error.message);
   const known = errors[error.message] ?? reasonLabels[error.message] ?? (retryable ? errors.service_unavailable :
@@ -315,6 +322,14 @@ async function open(notice) {
         "허용된 문서입니다. 데모 접근 코드를 입력하면 분석합니다.";
     }
   } catch (error) {
+    if (error.message === "no_public_files" && !controller.signal.aborted) {
+      try {
+        publicAttachmentCandidates(await loadAttachments(notice));
+        error = Error("attachment_ai_index_unavailable");
+      } catch (listingError) {
+        error = listingError;
+      }
+    }
     if (active === controller && dialog.open) {
       showFailure({notice}, controller, error);
     }

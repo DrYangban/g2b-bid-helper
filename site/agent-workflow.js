@@ -1,5 +1,5 @@
 import { addVerifiedAi, dateTime, documentChecklist, documentEvidence, evaluateEligibility, noticeKey,
-  publishedEvidence } from "./bid-workflow.js?v=12";
+  publishedEvidence } from "./bid-workflow.js?v=13";
 import { publicFact } from "./ai-facts.js?v=9";
 
 export const roles = {
@@ -16,9 +16,10 @@ const deniedBeforeCall = new Set(["access_required","not_approved","license_scop
   "sensitive_input","version_mismatch","invalid_input","input_limit"]);
 const knownErrors = new Set([...deniedBeforeCall,"gemini_limit","gemini_timeout","gemini_unavailable","gemini_request_rejected",
   "invalid_model_report","model_incomplete","service_unavailable","request_timeout","attachment_index_unavailable",
+  "attachment_index_partial","attachment_metadata_missing","no_supported_attachments","attachment_download_failed","attachment_read_failed",
   "download_timeout","extraction_timeout","rules_timeout","rules_unavailable","cors_network","no_readable_files","restricted","encrypted"]);
 const transient = new Set(["attachment_index_unavailable","download_timeout","extraction_timeout","rules_timeout",
-  "cors_network","http_error","service_unavailable"]);
+  "attachment_download_failed","cors_network","http_error","service_unavailable"]);
 const issueName = {budget:"사업금액",estimate:"추정가격",base:"기초금액",duration:"수행 기간",dateRange:"수행 기간",
   endDate:"종료일",proposalDeadline:"제안서 마감",bidDeadline:"입찰 마감",opening:"개찰",joint:"공동수급",subcontract:"하도급"};
 const ms = value => Math.round(Math.max(0,value)*100)/100;

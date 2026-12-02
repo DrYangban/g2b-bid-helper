@@ -1,6 +1,6 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { previewDocument, reasonLabels, warningLabels } from "./attachment-preview.js?v=5b1";
-import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=5b1";
+import { loadAttachments, officialAttachmentUrl } from "./attachment-source.js?v=13";
 
 const byId = (id) => document.getElementById(id);
 const statusLabels = {

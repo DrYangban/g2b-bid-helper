@@ -1,6 +1,6 @@
 import { publicGeminiPayload } from "./ai-facts.js?v=9";
 import { excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
-import { readApprovedAttachment } from "./requirement-analysis.js?v=12";
+import { readApprovedAttachment } from "./requirement-analysis.js?v=13";
 
 const service = "https://g2b-bid-helper-ai.kupaksa.workers.dev";
 const reportCache = new Map();

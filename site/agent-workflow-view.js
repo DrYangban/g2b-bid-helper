@@ -1,11 +1,11 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
 import { readBidPrice } from "./recommendation-engine.js";
-import { analyzePublicNotice } from "./requirement-analysis.js?v=12";
-import { getRequirementReview } from "./requirement-view.js?v=12";
-import { analyzeWorkflowAi, hasAiSession, memoryPublicReport, setAiSession } from "./ai-service.js?v=12";
-import { causes, roles, runAgentWorkflow, stepLabels } from "./agent-workflow.js?v=12";
-import { categories, dateTime, noticeKey, participation, statuses } from "./bid-workflow.js?v=12";
-import { feedbackColumns, issueStates, workflowColumns, workflowFeedbackRows, workflowKpiRows } from "./agent-records.js?v=12";
+import { analyzePublicNotice } from "./requirement-analysis.js?v=13";
+import { getRequirementReview } from "./requirement-view.js?v=13";
+import { analyzeWorkflowAi, hasAiSession, memoryPublicReport, setAiSession } from "./ai-service.js?v=13";
+import { causes, roles, runAgentWorkflow, stepLabels } from "./agent-workflow.js?v=13";
+import { categories, dateTime, noticeKey, participation, statuses } from "./bid-workflow.js?v=13";
+import { feedbackColumns, issueStates, workflowColumns, workflowFeedbackRows, workflowKpiRows } from "./agent-records.js?v=13";
 
 const byId = id=>document.getElementById(id);
 function node(tag,text="",className="") {
@@ -54,6 +54,9 @@ function disclosure(title,...items) {
 
 const errorNames = {
   no_public_files:"대상 첨부 없음",attachment_index_unavailable:"첨부 목록 연결 불가",
+  attachment_index_partial:"일부 조회 실패로 첨부 주소 미확인",attachment_metadata_missing:"공개 목록에 다운로드 주소 없음",
+  no_supported_attachments:"자동으로 읽을 수 있는 공개 첨부 없음",attachment_download_failed:"첨부 다운로드 실패",
+  attachment_read_failed:"다운로드한 문서 읽기 실패",gemini_unavailable:"Gemini 분석 응답 실패",gemini_timeout:"Gemini 응답 시간 초과",
   gemini_limit:"Gemini 무료 한도 응답",minute_limit:"분당 요청 제한",daily_limit:"일일 요청 제한",busy:"다른 분석 진행 중",
   access_required:"데모 접근 코드 확인",request_timeout:"응답 시간 초과",
   stage_failed:"역할 내부 오류",not_approved:"외부 전송 승인 근거 없음",version_mismatch:"첨부 버전 불일치",

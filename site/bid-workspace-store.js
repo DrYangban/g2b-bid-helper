@@ -1,4 +1,4 @@
-import { noticeKey, noticeVersion } from "./bid-workflow.js?v=12";
+import { noticeKey, noticeVersion } from "./bid-workflow.js?v=13";
 
 const storageKey = "g2b-bid-helper:bid-workspace:v1";
 const day = 86_400_000;

@@ -1,7 +1,7 @@
 import { cellValue, noticeLink } from "./bid-ui.js";
 import { reasonLabels, warningLabels } from "./attachment-preview.js?v=5b1";
-import { officialAttachmentUrl } from "./attachment-source.js?v=5b1";
-import { analyzeNotice, analyzeUploaded } from "./requirement-analysis.js?v=12";
+import { officialAttachmentUrl } from "./attachment-source.js?v=13";
+import { analyzeNotice, analyzeUploaded } from "./requirement-analysis.js?v=13";
 
 const byId = (id) => document.getElementById(id);
 const dialog = byId("requirement-dialog");
