@@ -1,13 +1,19 @@
 import io
+import json
 import struct
 import unittest
 import zlib
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from pypdf import PdfWriter
 
-from collect_attachments import _public_result, download_url, group_attachments, sample_candidates
+from bid_conditions import _enrich
+from collect_attachments import _public_result, download_url, group_attachments, main, sample_candidates
 from document_text import DocumentError, _hwp_records, _hwp_text, _inflate_hwp_section, extract_document
+from g2b import BidApiError
 
 
 def zip_doc(name, xml, **additional):
@@ -20,6 +26,43 @@ def zip_doc(name, xml, **additional):
 
 
 class AttachmentTest(unittest.TestCase):
+    def test_dedicated_failure_still_publishes_same_revision_service_attachments(self):
+        number = "R26BK00000001"
+        base = "https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?"
+        url = base + f"bidPbancNo={number}&bidPbancOrd=002&fileSeq=2"
+        raw = {"bidNtceNo": number, "bidNtceOrd": 2, "ntceSpecFileNm1": "공고서.pdf",
+               "ntceSpecDocUrl1": url.replace("&", "&amp;"), "ntceSpecFileNm2": "이전차수.pdf",
+               "ntceSpecDocUrl2": url.replace("002", "001"), "ntceSpecFileNm3": "외부.pdf",
+               "ntceSpecDocUrl3": url.replace("www.g2b.go.kr", "example.com")}
+        notice = _enrich(raw, {"regions": {}, "licenses": {}})
+        self.assertEqual(notice["noticeAttachments"], [{"filename": "공고서.pdf", "sourceUrl": url}])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            bids, output = root / "bids.json", root / "attachments.json"
+            timestamp = "2026-12-02T12:00:00+09:00"
+            bids.write_text(json.dumps({"collectedAt": timestamp, "window": {"start": timestamp, "end": timestamp},
+                                        "notices": [notice]}), encoding="utf-8")
+            with patch("sys.argv", ["collect_attachments.py", str(bids), str(output)]), \
+                 patch("collect_attachments.load_service_key", return_value="unit-only-marker"), \
+                 patch("collect_attachments.fetch_rows", side_effect=BidApiError("전용 조회 실패")):
+                main()
+            manifest = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual((manifest["status"], manifest["dedicatedStatus"]), ("available", "unavailable"))
+            shard = json.loads((root / "ai-index" / "01.json").read_text(encoding="utf-8"))
+            self.assertEqual(shard["collectedAt"], timestamp)
+            self.assertEqual(shard["notices"][number + ":002"][0]["sourceUrl"], url)
+
+    def test_identical_number_and_revision_links_merge_across_sources(self):
+        number = "R26BK00000001"
+        base = "https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?"
+        first = base + f"bidPbancNo={number}&bidPbancOrd=002&fileSeq=2"
+        second = base + f"fileSeq=2&bidPbancOrd=002&bidPbancNo={number}"
+        notices = [{"noticeId": number, "revision": "002", "noticeAttachments": [
+            {"filename": "공고서.pdf", "sourceUrl": second}]}]
+        grouped, _ = group_attachments([{"bidNtceNo": number, "bidNtceOrd": 2, "atchFileNm": "공고서.pdf",
+                                        "atchFileUrl": first}], notices, "unit-only-marker")
+        self.assertEqual([file["sourceUrl"] for file in grouped[number + ":002"]], [first])
+
     def test_rows_match_notice_and_revision(self):
         notices = [{"noticeId": "R26BK00000001", "revision": "002"}]
         url = "https://www.g2b.go.kr/sample/example.pdf"

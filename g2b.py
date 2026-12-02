@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from itertools import count
 from pathlib import Path
 from time import monotonic
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit
 from xml.etree import ElementTree
 
 import requests
@@ -24,6 +24,7 @@ AUTH_CODES = {"20", "30", "31", "32", "33"}
 UNEXPECTED_RESPONSE = "공공데이터포털에서 예상과 다른 응답을 받았습니다. 잠시 후 다시 조회해 주세요."
 AUTH_ERROR = "API 인증에 실패했습니다. 공공데이터포털의 활용 승인 상태와 인증키를 확인해 주세요."
 RATE_LIMIT_ERROR = "API 호출 한도에 도달했습니다. 공공데이터포털에서 남은 호출 횟수를 확인해 주세요."
+SECRET_PARAMETER = re.compile(r"service.?key|api.?key|token|password|credential|signature|authorization", re.I)
 
 
 class BidApiError(Exception):
@@ -144,6 +145,35 @@ def _link(value: object) -> str | None:
     except ValueError:
         pass
     return None
+
+
+def official_download_url(value: object) -> str | None:
+    url = _text(value)
+    if url:
+        url = url.replace("&amp;", "&")
+    if not url or not url.isascii() or "\\" in unquote(url) or any(ch.isspace() or ord(ch) < 32 for ch in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme != "https" or parsed.hostname not in {"g2b.go.kr", "www.g2b.go.kr"} or
+                parsed.port not in {None, 443} or parsed.username is not None or parsed.fragment):
+            return None
+        if any(SECRET_PARAMETER.search(name) for name, _ in parse_qsl(parsed.query, keep_blank_values=True)):
+            return None
+        # Match the browser's URL serialization for explicit default ports.
+        return urlunsplit(parsed._replace(netloc=parsed.hostname))
+    except ValueError:
+        return None
+
+
+def matches_download_notice(url: str, key: tuple[str, str]) -> bool:
+    parts = urlsplit(url)
+    if parts.path != "/pn/pnp/pnpe/UntyAtchFile/downloadFile.do":
+        return False
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    number = [value for name, value in pairs if name == "bidPbancNo"]
+    revision = [value for name, value in pairs if name == "bidPbancOrd"]
+    return number == [key[0]] and len(revision) == 1 and re.fullmatch(r"\d{1,3}", revision[0]) is not None and revision[0].zfill(3) == key[1]
 
 
 def _notice(item: dict) -> Notice:

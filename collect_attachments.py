@@ -8,6 +8,8 @@ import subprocess
 import sys
 from collections import Counter
 from datetime import datetime
+from html import unescape
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -17,35 +19,18 @@ import requests
 
 from bid_conditions import _notice_key
 from document_text import MAX_FILE, SUPPORTED
-from g2b import API_BASE, BidApiError, _text, fetch_rows, load_service_key
+from g2b import (API_BASE, BidApiError, _text, fetch_rows, load_service_key, matches_download_notice,
+                 official_download_url as download_url)
 
 
 ATTACHMENT_URL = API_BASE + "getBidPblancListInfoAtchFileInfo02"
-DOWNLOAD_HOSTS = {"g2b.go.kr", "www.g2b.go.kr"}
 SAMPLE_LIMIT = 16
 SAMPLE_SECONDS = 140
 SAMPLE_BYTES = 64 * 1024 * 1024
-SECRET_PARAMETER = re.compile(r"service.?key|api.?key|token|password|credential|signature|authorization", re.I)
 
 
 class DownloadError(ValueError):
     pass
-
-
-def download_url(value):
-    url = _text(value)
-    if not url or not url.isascii() or "\\" in unquote(url) or any(char.isspace() for char in url):
-        return None
-    try:
-        parsed = urlsplit(url)
-        if (parsed.scheme != "https" or parsed.hostname not in DOWNLOAD_HOSTS or
-                parsed.port not in {None, 443} or parsed.username is not None or parsed.fragment):
-            return None
-        if any(SECRET_PARAMETER.search(name) for name, _ in parse_qsl(parsed.query, keep_blank_values=True)):
-            return None
-    except ValueError:
-        return None
-    return url
 
 
 def _category(label, filename):
@@ -55,9 +40,20 @@ def _category(label, filename):
             return "제안요청서"
         if re.search(r"과업지시|과업내용|과업설명|과업명세|과업서|직무명세", normalized):
             return "과업지시서"
-        if re.search(r"공고문|공고서|입찰공고", normalized):
+        if re.search(r"공고문|공고서|입찰공고|입찰안내|견적제출안내", normalized):
             return "공고문"
     return "기타"
+
+
+def _embedded_rows(notices):
+    for notice in notices:
+        key = notice.get("noticeId"), notice.get("revision")
+        if not all(isinstance(value, str) and value for value in key):
+            continue
+        for item in notice.get("noticeAttachments") or []:
+            url = download_url(item.get("sourceUrl"))
+            if url and matches_download_notice(url, key):
+                yield {"bidNtceNo": key[0], "bidNtceOrd": key[1], "atchFileNm": item.get("filename"), "atchFileUrl": url}
 
 
 def group_attachments(rows, notices, service_key):
@@ -65,17 +61,25 @@ def group_attachments(rows, notices, service_key):
     groups = {}
     seen = set()
     malformed = 0
-    for row in rows:
+    for row in chain(rows, _embedded_rows(notices)):
         key = _notice_key(row)
         if key not in keys:
             continue
         filename = _text(row.get("atchFileNm"))
         label = _text(row.get("atchDocDivNm"))
-        url = download_url(row.get("atchFileUrl"))
-        if not filename or any(service_key in unquote(value) for value in (filename, label or "", url or "")):
+        raw_url = _text(row.get("atchFileUrl"))
+        url = download_url(unescape(raw_url)) if raw_url else None
+        if (url and urlsplit(url).path == "/pn/pnp/pnpe/UntyAtchFile/downloadFile.do"
+                and not matches_download_notice(url, key)):
+            url = None
+        if not filename or any(service_key in unquote(value) for value in (filename, label or "", raw_url or "")):
             malformed += 1
             continue
-        fingerprint = key, filename, url
+        if url:
+            parsed = urlsplit(url)
+            fingerprint = key, parsed.hostname, parsed.path, tuple(sorted(parse_qsl(parsed.query, keep_blank_values=True)))
+        else:
+            fingerprint = key, filename, None
         if fingerprint in seen:
             continue
         seen.add(fingerprint)
@@ -243,7 +247,7 @@ def write_ai_index(destination, snapshot, groups):
             continue
         if re.search(r"취소|삭제", str(notice.get("noticeKind") or "")):
             continue
-        files = [file for file in groups.get(key, []) if file["category"] in {"공고문", "제안요청서", "과업지시서"}
+        files = [file for file in groups.get(key, []) if file["sourceUrl"] and file["category"] in {"공고문", "제안요청서", "과업지시서"}
                  and file["format"] in {"pdf", "hwp", "hwpx", "docx"}][:24]
         if files:
             buckets.setdefault(key.split(":")[0][-2:], {})[key] = [
@@ -275,19 +279,18 @@ def main():
     snapshot = json.loads(options.bids.read_text(encoding="utf-8"))
     start = datetime.fromisoformat(snapshot["window"]["start"])
     end = datetime.fromisoformat(snapshot["window"]["end"])
+    dedicated_status = "available"
     try:
         rows = fetch_rows(
             service_key, start, end, url=ATTACHMENT_URL, page_size=500,
             max_pages=25, time_limit=110, extra_params={"bsnsDivCd": "5"},
         )
-    except BidApiError:
-        _write_json(options.output, json.dumps({
-            "collectedAt": snapshot["collectedAt"], "status": "unavailable", "notices": {},
-        }))
-        print("첨부파일 목록 조회 미완료. 기본 공고는 계속 게시합니다.")
-        return
+    except BidApiError as error:
+        rows = []
+        dedicated_status = "unavailable"
+        print(f"첨부파일 전용 조회 미완료. {error}")
     groups, malformed = group_attachments(rows, snapshot["notices"], service_key)
-    print(f"첨부파일 API 조회 성공. 응답 {len(rows):,}건, 용역 공고 {len(groups):,}건에 첨부 {sum(map(len, groups.values())):,}건 연결.")
+    print(f"전용 응답 {len(rows):,}건. 용역 공고 {len(groups):,}건에 첨부 {sum(map(len, groups.values())):,}건 연결.")
     if malformed:
         print(f"파일명이 없거나 인증 정보가 포함된 항목 {malformed:,}건 제외.")
     if options.sample:
@@ -297,7 +300,8 @@ def main():
         if options.private_report:
             _write_json(options.private_report, json.dumps(private, ensure_ascii=False, indent=2))
     published = json.dumps({
-        "collectedAt": snapshot["collectedAt"], "status": "available", "notices": groups,
+        "collectedAt": snapshot["collectedAt"], "status": "available" if groups or rows or dedicated_status == "available" else "unavailable",
+        "dedicatedStatus": dedicated_status, "notices": groups,
     }, ensure_ascii=False, separators=(",", ":"))
     if service_key in unquote(published):
         raise SystemExit("공개 첨부파일 자료에서 인증 정보가 감지돼 저장을 중단했습니다.")

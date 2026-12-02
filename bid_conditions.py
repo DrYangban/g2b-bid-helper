@@ -2,7 +2,7 @@ import re
 from collections import defaultdict
 from datetime import datetime
 
-from g2b import API_BASE, BidApiError, _notice, _text, fetch_rows
+from g2b import API_BASE, BidApiError, _notice, _text, fetch_rows, matches_download_notice, official_download_url
 
 
 NOTICE_TYPES = {
@@ -66,6 +66,13 @@ def _enrich(item: dict, details: dict) -> dict:
     licenses = [_license(row) for row in details["licenses"].get(key, [])]
     licenses = [rule for rule in licenses if rule["name"] or rule["alternatives"] or rule["specialties"]]
     budget = str(item.get("asignBdgtAmt", "")).strip().replace(",", "")
+    attachments = []
+    if key:
+        for slot in range(1, 11):
+            filename = _text(item.get(f"ntceSpecFileNm{slot}"))
+            url = official_download_url(item.get(f"ntceSpecDocUrl{slot}"))
+            if filename and url and matches_download_notice(url, key):
+                attachments.append({"filename": filename, "sourceUrl": url})
     return {
         **_notice(item),
         "type": "service",
@@ -77,6 +84,7 @@ def _enrich(item: dict, details: dict) -> dict:
             if (value := _text(item.get(field)))
         ],
         "allocatedBudget": budget if re.fullmatch(r"[0-9]{1,25}", budget) else None,
+        **({"noticeAttachments": attachments} if attachments else {}),
         "conditions": {
             "permittedRegions": list(region_names),
             "regionBasis": _text(item.get("rgnLmtBidLocplcJdgmBssNm")),
