@@ -1,5 +1,6 @@
 import { businessRegions, industries, workFields } from "./industry-catalog.js";
 import { canceledNotice, koreaNoticeTime } from "./notice-search.js";
+import { bidParticipation } from "./bid-participation.js";
 
 export const weights = {
   industry: 25, field: 30, keyword: 15, price: 10, region: 8, license: 7, deadline: 5,
@@ -60,16 +61,18 @@ export function prepareNotices(notices) {
     unique.set(key, { notice, revision, cancelled });
   });
   return Array.from(unique.values(), ({ notice, cancelled }) => {
+    const participation = bidParticipation(notice);
+    if (participation.status === "restricted") return null;
     const samples = [notice["공고명"], ...(Array.isArray(notice.classification) ? notice.classification : [])]
       .map(normalize);
     const matches = (term) => term.length >= 2 && samples.some((sample) => sample.includes(term));
     return {
-      notice, cancelled, matches,
+      notice, cancelled, matches, participation,
       fields: matchableFields.filter((field) => field.normalizedAliases.some(matches)),
       price: readBidPrice(notice),
       deadline: koreaNoticeTime(notice["입찰마감일"]),
     };
-  });
+  }).filter(Boolean);
 }
 
 function regionName(raw) {

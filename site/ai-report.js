@@ -5,11 +5,14 @@ import { analyzePublicNotice, publicAttachmentCandidates, readApprovedAttachment
 import { publicGeminiPayload } from "./ai-facts.js?v=9";
 import { aiSections, excerptDigest, selectApprovedExcerpts } from "./ai-approval.js?v=6b3";
 import { requestAi as request, postAi, rememberPublicReport, hasAiSession, setAiSession, clearAiSession } from "./ai-service.js?v=13";
+import { bidParticipation } from "./bid-participation.js";
+import { participationLabels } from "./participation-labels.js";
 
 const byId = (id) => document.getElementById(id);
 const dialog = byId("ai-report-dialog");
 const status = byId("ai-report-status");
 const body = byId("ai-report-body");
+const participation = byId("ai-report-participation");
 const accessForm = byId("ai-access-form");
 const accessInput = byId("ai-access-code");
 const errors = {
@@ -295,6 +298,11 @@ async function open(notice) {
   const key = notice.noticeId + ":" + notice.revision;
   document.dispatchEvent(new CustomEvent("bidmate-work-start",{detail:notice}));
   byId("ai-report-notice").textContent = cellValue(notice, "공고명");
+  const publicInfo = bidParticipation(notice);
+  const basis = el("p", "공고 API 기준 · " + publicInfo.reason);
+  basis.className = "form-note";
+  participation.replaceChildren(participationLabels(notice, publicInfo), basis);
+  participation.hidden = false;
   body.replaceChildren();
   accessForm.hidden = true;
   accessInput.value = "";
@@ -353,6 +361,7 @@ byId("ai-demo-button").addEventListener("click", async () => {
   accessForm.hidden = true;
   accessInput.value = "";
   byId("ai-report-notice").textContent = "가상 공고 체험";
+  participation.hidden = true;
   status.textContent = "가상 공고의 AI 보고서를 불러오는 중입니다…";
   if (!dialog.open) dialog.showModal();
   try {

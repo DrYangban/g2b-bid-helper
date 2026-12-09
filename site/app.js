@@ -1,12 +1,14 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
-import { mountRecommendations } from "./recommendation-view.js?v=14";
+import { mountRecommendations } from "./recommendation-view.js?v=15";
 import { mountWorkspace } from "./bid-workspace-view.js?v=14";
 import { mountAgentWorkflow } from "./agent-workflow-view.js?v=14";
 import { attachmentButton } from "./attachment-view.js?v=13";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=13";
 import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=13";
-import { aiReportButton } from "./ai-report.js?v=13";
+import { aiReportButton } from "./ai-report.js?v=15";
 import { inSearchPeriod } from "./notice-search.js";
+import { bidParticipation } from "./bid-participation.js";
+import { participationLabels } from "./participation-labels.js";
 
 const fields = [
   ["공고명", "title"],
@@ -27,6 +29,7 @@ const koreaDateTime = new Intl.DateTimeFormat("ko-KR", {
 const keywords = document.querySelector("#keywords");
 const preprocessed = document.querySelector("#search-preprocessed");
 const period = document.querySelector("#search-period");
+const excludeRestricted = document.querySelector("#search-exclude-restricted");
 const download = document.querySelector("#download");
 const status = document.querySelector("#status");
 const table = document.querySelector("#table-wrap");
@@ -62,6 +65,7 @@ function noticeRow(notice) {
     } else {
       cell.textContent = value;
     }
+    if (column === "title") cell.append(participationLabels(notice));
   }
   const attachments = row.insertCell();
   attachments.className = "detail";
@@ -87,7 +91,7 @@ function renderResults() {
   if (!total) {
     status.textContent = "선택한 기간에 표시할 용역 입찰공고가 없습니다.";
   } else if (!count) {
-    status.textContent = "현재 검색 조건에 맞는 공고가 없습니다. 검색어 또는 게시 기간을 바꿔 보세요.";
+    status.textContent = "현재 검색 조건에 맞는 공고가 없습니다. 검색어 또는 필터를 바꿔 보세요.";
   } else {
     status.textContent = "검색 대상 " + numberFormat.format(total) + "건 중 " +
       numberFormat.format(count) + "건";
@@ -98,7 +102,8 @@ function applySearch() {
   if (!snapshot) return;
   const terms = keywords.value.toLowerCase().split(/[,\s]+/).filter(Boolean);
   const now = Date.now();
-  const eligible = snapshot.notices.filter(notice => inSearchPeriod(notice, Number(period.value), now));
+  const eligible = snapshot.notices.filter(notice => inSearchPeriod(notice, Number(period.value), now) &&
+    (!excludeRestricted.checked || bidParticipation(notice).status !== "restricted"));
   eligibleCount = eligible.length;
   matches = eligible.filter((notice) => {
     if (!preprocessed.disabled && preprocessed.checked && !hasPublishedRequirements(notice)) return false;
@@ -156,6 +161,7 @@ async function loadNotices() {
     document.querySelector("#stale").hidden = Date.now() - end.getTime() <= 8 * 60 * 60 * 1000;
     keywords.disabled = data.notices.length === 0;
     period.disabled = false;
+    excludeRestricted.disabled = false;
     applySearch();
     recommendations.setSnapshot(data);
   } catch {
@@ -166,6 +172,7 @@ async function loadNotices() {
 
 keywords.addEventListener("input", applySearch);
 period.addEventListener("change", applySearch);
+excludeRestricted.addEventListener("change", applySearch);
 preprocessed.addEventListener("input", applySearch);
 download.addEventListener("click", downloadCsv);
 previous.addEventListener("click", () => {

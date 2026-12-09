@@ -1,9 +1,10 @@
 import { businessRegions, industries, workFields } from "./industry-catalog.js";
-import { prepareNotices, priceRange, rankNotices, splitPreferences } from "./recommendation-engine.js?v=14";
+import { prepareNotices, priceRange, rankNotices, splitPreferences } from "./recommendation-engine.js?v=15";
 import { cellValue, detailUrl, noticeLink, saveCsv } from "./bid-ui.js";
 import { attachmentButton } from "./attachment-view.js?v=13";
 import { hasPublishedRequirements, requirementButton } from "./requirement-view.js?v=13";
-import { aiReportButton } from "./ai-report.js?v=13";
+import { aiReportButton } from "./ai-report.js?v=15";
+import { participationLabels } from "./participation-labels.js";
 import { profileExtraFields } from "./bid-workflow.js?v=14";
 import { demoCompanies } from "./demo-company-profiles.js?v=9";
 
@@ -98,7 +99,7 @@ function recommendationCard(result, workspaceAction, agentAction) {
     element("h5", "API에서 제공한 조건"),
     textList(checks, "표시할 세부 조건이 없습니다. 공고 원문을 확인하세요."),
   );
-  card.append(header, metadata, condition, details);
+  card.append(header, participationLabels(notice, result.participation), metadata, condition, details);
   return card;
 }
 

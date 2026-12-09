@@ -215,6 +215,7 @@ input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; accent-color: var
 .requirement-badge[data-status="processed"] { background: #e1f3e8; color: #174e34; }
 .requirement-badge[data-status="partial"] { background: #fff2d6; color: #6d4c11; }
 .requirement-badge[data-status="failed"] { background: #ffede9; color: #742d21; }
+.participation-labels { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .38rem; font-weight: 500; }
 .requirement-filter { margin: .6rem 0; }
 .requirement-notice-title { font-weight: 650; overflow-wrap: anywhere; margin: .65rem 0; }
 .requirement-status { font-size: 1rem; font-weight: 700; }
