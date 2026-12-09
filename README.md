@@ -27,7 +27,7 @@
 
 개발 검증은 <code>node --test bid-workflow.test.mjs ai-worker/worker.test.mjs</code>과 <code>python -m unittest test_attachments test_requirements</code>으로 실행합니다. [테스트 결과](TEST_RESULTS.md) · [AX 보고서 자료](AX_EVIDENCE.md) · [KPI 예시](KPI_EXAMPLE.csv)
 
-브라우저에서 최근 3일의 나라장터 용역 입찰공고를 검색하고 CSV로 저장할 수 있습니다. GitHub Actions가 공고를 수집하고, GitHub Pages가 웹 화면과 공고 데이터 파일을 게시합니다. 사이트를 열 때는 주소만 있으면 됩니다.
+브라우저에서 마감 전인 나라장터 용역 입찰공고를 검색하고 CSV로 저장할 수 있습니다. 기본 검색은 **전체 유효 공고**이며, 게시 기간을 최근 3일·7일·14일·30일로 좁힐 수 있습니다. 마감일이 API에 없는 공고는 원문 확인을 표시합니다. GitHub Actions가 처음에 30일치를 7일 이내 구간으로 나눠 수집하고, 이후에는 마지막 성공 게시본을 기준으로 신규 등록과 변경만 반영합니다. 마감 전 공고는 등록일이 30일을 넘어도 유지합니다. 취소·마감된 최신 차수의 간단한 상태는 입찰 관리 확인을 위해 일정 기간 유지합니다. [공공데이터포털 API 명세](https://www.data.go.kr/data/15129394/openapi.do)
 
 ## AI 공고문 분석 데모
 
@@ -126,7 +126,7 @@ GitHub Actions는 기한이 지난 공고를 제외하고 여러 업무 분야�
 
 ### 평소 이용과 오류 확인
 
-- 공고는 한국시간 **00:17, 06:17, 12:17, 18:17**에 수집을 시작하도록 설정했습니다. GitHub가 실행을 늦게 시작할 수 있습니다. 바로 갱신하려면 **Actions → Run workflow**를 다시 누르세요. 공개 저장소에 60일 동안 활동이 없어 예약 실행이 꺼지면 Actions 화면에서 다시 켤 수 있습니다. [예약 실행 안내](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- 공고 수집은 한국시간 **3시간 간격 매시 19분**에 예약했습니다. 지연이나 실패 뒤에는 최근 성공 게시본 기준 시각을 포함해 신규·변경 공고를 다시 확인합니다. 표본 요건 추출은 오전 6시 19분 예약과 수동 실행에서만 새로 진행하며, Gemini는 사이트에서 요청할 때만 호출합니다. 바로 갱신하려면 **Actions → Run workflow**를 누르세요. [예약 실행 안내](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 - 실행에 빨간색 표시가 나면 **Actions**에서 해당 실행의 **collect → Collect public bid notices**를 엽니다. 인증 오류라면 서비스 활용 승인과 Secret 이름을 확인합니다. 연결 오류라면 다시 실행해 보세요. 수집에 실패하면 이전에 성공한 사이트가 계속 표시됩니다.
 - 사이트에서 **공고명 키워드**에 원하는 단어를 넣으면 바로 검색됩니다. 쉼표나 공백으로 여러 단어를 구분할 수 있습니다. **검색 결과 CSV 저장**은 화면에서 여러 페이지로 나뉜 결과도 모두 저장합니다.
 
@@ -199,4 +199,4 @@ notepad .env
 
 ## API 참고 자료
 
-첨부된 `조달청_OpenAPI참고자료_나라장터_입찰공고정보서비스_1.3_261110.docx`의 용역조회 명세를 우선 참고했습니다. 두 버전은 공공데이터포털의 HTTPS 주소로 `getBidPblancListInfoServc02`를 호출하는 코드를 함께 사용합니다. 각 페이지에 같은 최근 3일의 등록일시 범위를 전달해 7일 조회 제한을 지킵니다. 표의 발주기관에는 수요기관명을 우선 표시하고, 수요기관명이 비어 있으면 공고기관명을 표시합니다. [공공데이터포털의 공식 서비스 페이지](https://www.data.go.kr/data/15129394/openapi.do)
+첨부된 `조달청_OpenAPI참고자료_나라장터_입찰공고정보서비스_1.3_261110.docx`의 용역조회 명세를 우선 참고했습니다. 두 버전은 `getBidPblancListInfoServc02`를 사용합니다. Pages 수집기는 등록일시와 변경일시를 각각 7일 이내 구간으로 요청하고 구간별 페이지를 읽습니다. 실행 로그에는 API 호출 횟수와 수집·검색 대상 건수가 표시됩니다. [공공데이터포털의 공식 서비스 페이지](https://www.data.go.kr/data/15129394/openapi.do)

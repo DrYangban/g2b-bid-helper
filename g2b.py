@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from itertools import count
 from pathlib import Path
 from time import monotonic
+from typing import Callable
 from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit
 from xml.etree import ElementTree
 
@@ -197,6 +198,7 @@ def fetch_rows(
     max_pages: int | None = None,
     time_limit: int | None = None,
     extra_params: dict | None = None,
+    on_request: Callable[[str], None] | None = None,
 ) -> list[dict]:
     if not timedelta(0) <= end - start < timedelta(days=7):
         raise BidApiError("조회기간은 7일 이내로 설정해 주세요.")
@@ -219,6 +221,8 @@ def fetch_rows(
             if (max_pages and page_number > max_pages) or (time_limit and monotonic() - started >= time_limit):
                 raise BidApiError("부가 조회에서 정해진 수집 범위를 초과했습니다.")
             try:
+                if on_request:
+                    on_request(url.rsplit("/", 1)[-1])
                 response = session.get(
                     url,
                     params={**params, "pageNo": page_number},

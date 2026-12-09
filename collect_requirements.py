@@ -229,7 +229,7 @@ def _download(session, item, stop_at, allowance):
     return {**result, "downloaded": True}, len(data)
 
 
-def build_index(bids, attachment_index, previous, now=None):
+def build_index(bids, attachment_index, previous, now=None, *, cache_only=False):
     now = now or datetime.now(timezone.utc)
     output = {"collectedAt": bids["collectedAt"], "rulesVersion": RULE_VERSION, "status": "unavailable", "notices": {}}
     if attachment_index.get("status") != "available" or attachment_index.get("collectedAt") != bids["collectedAt"]:
@@ -237,7 +237,7 @@ def build_index(bids, attachment_index, previous, now=None):
     output["status"] = "available"
     chosen = choose_notices(bids, attachment_index["notices"], previous, now)
     results = {row[0]: row[-1] for row in chosen if row[-1]}
-    current = [row for row in chosen if not row[-1]]
+    current = [] if cache_only else [row for row in chosen if not row[-1]]
     parsed = {}
     metrics = Counter(reused_notices=len(results))
     by_format = {}
@@ -305,11 +305,12 @@ def main():
     parser.add_argument("attachments", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--fresh", action="store_true", help="의도적으로 이전 결과를 재사용하지 않고 표본을 검증")
+    parser.add_argument("--cache-only", action="store_true", help="새 문서 다운로드 없이 유효한 이전 결과만 유지")
     options = parser.parse_args()
     bids = json.loads(options.bids.read_text(encoding="utf-8"))
     attachments = json.loads(options.attachments.read_text(encoding="utf-8")) if options.attachments.is_file() else {}
     previous = {} if options.fresh else load_previous()
-    output, metrics, by_format = build_index(bids, attachments, previous)
+    output, metrics, by_format = build_index(bids, attachments, previous, cache_only=options.cache_only)
     published = json.dumps(output, ensure_ascii=False, separators=(",", ":"))
     if len(published.encode("utf-8")) > MAX_INDEX_BYTES:
         raise ValueError("Public requirement index exceeded its size limit")

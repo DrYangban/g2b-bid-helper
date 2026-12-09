@@ -23,7 +23,7 @@ def _notice_key(row: dict) -> tuple[str, str] | None:
 
 
 def _lookup_conditions(
-    service_key: str, start: datetime, end: datetime, keys: set
+    service_key: str, start: datetime, end: datetime, keys: set, *, on_request=None
 ) -> tuple[dict, dict]:
     result = {}
     coverage = {}
@@ -32,7 +32,7 @@ def _lookup_conditions(
         try:
             rows = fetch_rows(
                 service_key, start, end, url=API_BASE + operation,
-                page_size=500, max_pages=15, time_limit=100,
+                page_size=500, max_pages=8, time_limit=65, on_request=on_request,
             ) if keys else []
             for row in rows:
                 key = _notice_key(row)
@@ -79,6 +79,9 @@ def _enrich(item: dict, details: dict) -> dict:
         "noticeId": key[0] if key else None,
         "revision": key[1] if key else None,
         "noticeKind": _text(item.get("ntceKindNm")),
+        "publishedAt": _text(item.get("bidNtceDt")) or _text(item.get("rgstDt")),
+        "registeredAt": _text(item.get("rgstDt")),
+        "updatedAt": _text(item.get("chgDt")),
         "classification": [
             value for field in ("pubPrcrmntClsfcNm", "pubPrcrmntMidclsfcNm", "pubPrcrmntLrgclsfcNm")
             if (value := _text(item.get(field)))

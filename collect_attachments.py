@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 import requests
 
 from bid_conditions import _notice_key
+from collect_bids import load_published, notice_time
 from document_text import MAX_FILE, SUPPORTED
 from g2b import (API_BASE, BidApiError, _text, fetch_rows, load_service_key, matches_download_notice,
                  official_download_url as download_url)
@@ -54,6 +55,21 @@ def _embedded_rows(notices):
             url = download_url(item.get("sourceUrl"))
             if url and matches_download_notice(url, key):
                 yield {"bidNtceNo": key[0], "bidNtceOrd": key[1], "atchFileNm": item.get("filename"), "atchFileUrl": url}
+
+
+def _prior_rows(notices, previous, index):
+    if previous.get("collectedAt") != index.get("collectedAt"):
+        return
+    old = {(notice["noticeId"], notice["revision"]): notice for notice in previous.get("notices", [])}
+    for notice in notices:
+        key = notice["noticeId"], notice["revision"]
+        stamp = notice_time(notice)
+        if key not in old or not stamp or stamp != notice_time(old[key]):
+            continue
+        for item in index.get("notices", {}).get(":".join(key), []):
+            if item.get("sourceUrl"):
+                yield {"bidNtceNo": key[0], "bidNtceOrd": key[1], "atchFileNm": item.get("filename"),
+                       "atchFileUrl": item["sourceUrl"], "atchDocDivNm": item.get("documentLabel")}
 
 
 def group_attachments(rows, notices, service_key):
@@ -266,6 +282,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--sample", action="store_true", help="최대 16건 다운로드 및 텍스트 추출 시험")
     parser.add_argument("--private-report", type=Path, help="로컬에서만 전문 추출 JSON 저장")
+    parser.add_argument("--prior-bids", type=Path, help="이전 공개 첨부 중 변경되지 않은 공고의 주소만 유지")
     options = parser.parse_args()
     if options.private_report:
         publish_root = options.output.resolve().parent.parent
@@ -277,20 +294,31 @@ def main():
     if not service_key:
         raise SystemExit("첨부파일 API 키가 설정되지 않았습니다.")
     snapshot = json.loads(options.bids.read_text(encoding="utf-8"))
-    start = datetime.fromisoformat(snapshot["window"]["start"])
-    end = datetime.fromisoformat(snapshot["window"]["end"])
+    window = snapshot.get("scanWindow", snapshot["window"])
+    start = datetime.fromisoformat(window["start"])
+    end = datetime.fromisoformat(window["end"])
     dedicated_status = "available"
+    api_calls = []
     try:
         rows = fetch_rows(
             service_key, start, end, url=ATTACHMENT_URL, page_size=500,
-            max_pages=25, time_limit=110, extra_params={"bsnsDivCd": "5"},
+            max_pages=12, time_limit=70, extra_params={"bsnsDivCd": "5"}, on_request=api_calls.append,
         )
     except BidApiError as error:
         rows = []
         dedicated_status = "unavailable"
         print(f"첨부파일 전용 조회 미완료. {error}")
-    groups, malformed = group_attachments(rows, snapshot["notices"], service_key)
-    print(f"전용 응답 {len(rows):,}건. 용역 공고 {len(groups):,}건에 첨부 {sum(map(len, groups.values())):,}건 연결.")
+    reused = []
+    if options.prior_bids:
+        try:
+            previous = json.loads(options.prior_bids.read_text(encoding="utf-8"))
+            if previous.get("schemaVersion") == snapshot.get("schemaVersion"):
+                reused = list(_prior_rows(snapshot["notices"], previous, load_published("attachments.json")))
+        except (OSError, ValueError, requests.RequestException):
+            print("이전 첨부 목록을 사용할 수 없어 현재 API에서 받은 주소로 연결합니다.")
+    groups, malformed = group_attachments(chain(rows, reused), snapshot["notices"], service_key)
+    calls = len(api_calls)
+    print(f"전용 조회 {calls:,}회, 응답 {len(rows):,}건. 용역 공고 {len(groups):,}건에 첨부 {sum(map(len, groups.values())):,}건 연결.")
     if malformed:
         print(f"파일명이 없거나 인증 정보가 포함된 항목 {malformed:,}건 제외.")
     if options.sample:
@@ -301,7 +329,7 @@ def main():
             _write_json(options.private_report, json.dumps(private, ensure_ascii=False, indent=2))
     published = json.dumps({
         "collectedAt": snapshot["collectedAt"], "status": "available" if groups or rows or dedicated_status == "available" else "unavailable",
-        "dedicatedStatus": dedicated_status, "notices": groups,
+        "dedicatedStatus": dedicated_status, "apiRequests": calls, "notices": groups,
     }, ensure_ascii=False, separators=(",", ":"))
     if service_key in unquote(published):
         raise SystemExit("공개 첨부파일 자료에서 인증 정보가 감지돼 저장을 중단했습니다.")
