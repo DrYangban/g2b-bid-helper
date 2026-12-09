@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://g2b.go.kr https://www.g2b.go.kr https://g2b-bid-helper-ai.kupaksa.workers.dev; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="description" content="마감되지 않은 나라장터 용역 입찰공고를 찾고 CSV로 저장하세요.">
   <title>나라장터 AI 입찰 도우미</title>
-  <link rel="stylesheet" href="./styles.css?v=15">
-  <script src="./app.js?v=15" type="module"></script>
+  <link rel="stylesheet" href="./styles.css?v=16">
+  <script src="./app.js?v=16" type="module"></script>
 </head>
 <body>
   <main class="layout">
@@ -27,9 +27,9 @@
       <div class="toolbar">
         <div class="search-field">
           <label for="keywords">공고명 키워드</label>
-          <input id="keywords" type="search" placeholder="콘텐츠, 영상, 홍보, SNS, 디자인"
+          <input id="keywords" type="search" placeholder="예: 전시 용역, 행사 운영" maxlength="300"
             aria-describedby="search-help" disabled>
-          <p id="search-help">쉼표나 공백으로 나눈 키워드 중 하나라도 제목에 있으면 표시됩니다.</p>
+          <p id="search-help">공백으로 나눈 단어는 모두 포함해야 합니다. 쉼표로 나누면 그룹 중 하나만 맞아도 표시됩니다. 큰따옴표로 감싸면 연속된 문구를 찾습니다.</p>
         </div>
         <button id="download" class="primary" type="button" disabled>검색 결과 CSV 저장</button>
       </div>
@@ -40,6 +40,14 @@
           <option value="7">최근 7일</option>
           <option value="14">최근 14일</option>
           <option value="30">최근 30일</option>
+        </select>
+      </label>
+      <label class="check-control requirement-filter">검색 결과 정렬
+        <select id="search-sort" disabled>
+          <option value="relevance">관련도순</option>
+          <option value="latest" selected>최신 등록순</option>
+          <option value="deadline">마감 임박순</option>
+          <option value="amount">사업금액 높은 순</option>
         </select>
       </label>
       <label class="check-control requirement-filter"><input id="search-preprocessed" type="checkbox" disabled> 사전 분석된 공고만</label>

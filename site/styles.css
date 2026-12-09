@@ -103,6 +103,7 @@ th:first-child, td:first-child { padding-left: 1.5rem; }
 th:last-child, td:last-child { padding-right: 1.5rem; }
 th:not(:first-child), .deadline, .price, .detail { white-space: nowrap; }
 td.title { width: 40%; font-weight: 600; overflow-wrap: anywhere; }
+td.title mark { background: #ffe8a6; color: inherit; border-radius: .12em; }
 td.agency { min-width: 8.5rem; max-width: 14rem; word-break: keep-all; overflow-wrap: anywhere; }
 th.price, td.price { text-align: right; font-variant-numeric: tabular-nums; }
 tbody tr:hover { background: #f8fbf9; }

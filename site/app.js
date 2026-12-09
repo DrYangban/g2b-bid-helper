@@ -9,6 +9,7 @@ import { aiReportButton } from "./ai-report.js?v=15";
 import { inSearchPeriod } from "./notice-search.js";
 import { bidParticipation } from "./bid-participation.js";
 import { participationLabels } from "./participation-labels.js";
+import { highlightRanges, parseSearch, prepareSearchEntries, searchEntries } from "./keyword-search.js";
 
 const fields = [
   ["공고명", "title"],
@@ -29,6 +30,7 @@ const koreaDateTime = new Intl.DateTimeFormat("ko-KR", {
 const keywords = document.querySelector("#keywords");
 const preprocessed = document.querySelector("#search-preprocessed");
 const period = document.querySelector("#search-period");
+const sort = document.querySelector("#search-sort");
 const excludeRestricted = document.querySelector("#search-exclude-restricted");
 const download = document.querySelector("#download");
 const status = document.querySelector("#status");
@@ -45,11 +47,13 @@ agentAction = mountAgentWorkflow(workspace);
 workspace.renderSaved();
 
 let snapshot;
+let entries = [];
 let matches = [];
 let eligibleCount = 0;
 let page = 0;
+let hasQuery = false;
 
-function noticeRow(notice) {
+function noticeRow({notice, terms}) {
   const row = document.createElement("tr");
   for (const [key, column] of fields) {
     const cell = row.insertCell();
@@ -62,10 +66,18 @@ function noticeRow(notice) {
       cell.textContent = value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     } else if (column === "deadline" && !value) {
       cell.textContent = "마감일 원문 확인";
+    } else if (column === "title") {
+      let offset = 0;
+      for (const [start, end] of highlightRanges(value, terms)) {
+        const mark = document.createElement("mark");
+        mark.textContent = value.slice(start, end);
+        cell.append(value.slice(offset, start), mark);
+        offset = end;
+      }
+      cell.append(value.slice(offset), participationLabels(notice));
     } else {
       cell.textContent = value;
     }
-    if (column === "title") cell.append(participationLabels(notice));
   }
   const attachments = row.insertCell();
   attachments.className = "detail";
@@ -91,7 +103,7 @@ function renderResults() {
   if (!total) {
     status.textContent = "선택한 기간에 표시할 용역 입찰공고가 없습니다.";
   } else if (!count) {
-    status.textContent = "현재 검색 조건에 맞는 공고가 없습니다. 검색어 또는 필터를 바꿔 보세요.";
+    status.textContent = "조건에 맞는 공고가 없습니다. 검색어를 줄이거나 다른 검색어로 바꿔 보세요. 적용한 필터도 확인할 수 있습니다.";
   } else {
     status.textContent = "검색 대상 " + numberFormat.format(total) + "건 중 " +
       numberFormat.format(count) + "건";
@@ -100,17 +112,18 @@ function renderResults() {
 
 function applySearch() {
   if (!snapshot) return;
-  const terms = keywords.value.toLowerCase().split(/[,\s]+/).filter(Boolean);
+  const groups = parseSearch(keywords.value);
+  if (hasQuery !== Boolean(groups.length)) {
+    hasQuery = Boolean(groups.length);
+    sort.value = hasQuery ? "relevance" : "latest";
+  }
   const now = Date.now();
-  const eligible = snapshot.notices.filter(notice => inSearchPeriod(notice, Number(period.value), now) &&
+  const eligible = entries.filter(({notice}) => inSearchPeriod(notice, Number(period.value), now) &&
     (!excludeRestricted.checked || bidParticipation(notice).status !== "restricted"));
   eligibleCount = eligible.length;
-  matches = eligible.filter((notice) => {
-    if (!preprocessed.disabled && preprocessed.checked && !hasPublishedRequirements(notice)) return false;
-    if (!terms.length) return true;
-    const title = cellValue(notice, "공고명").toLowerCase();
-    return terms.some((term) => title.includes(term));
-  });
+  const candidates = preprocessed.checked && !preprocessed.disabled ?
+    eligible.filter(({notice}) => hasPublishedRequirements(notice)) : eligible;
+  matches = searchEntries(candidates, groups, sort.value);
   page = 0;
   renderResults();
 }
@@ -118,7 +131,7 @@ function applySearch() {
 function downloadCsv() {
   const names = fields.map(([key]) => key);
   const filename = "나라장터_용역입찰공고_" + snapshot.collectedAt.slice(0, 10).replaceAll("-", "") + ".csv";
-  saveCsv(filename, names, matches.map((notice) => names.map((key) => cellValue(notice, key))));
+  saveCsv(filename, names, matches.map(({notice}) => names.map((key) => cellValue(notice, key))));
 }
 
 async function loadNotices() {
@@ -144,6 +157,7 @@ async function loadNotices() {
     }
 
     const [start, end, collected] = dates.map((value) => new Date(value));
+    entries = prepareSearchEntries(data.notices);
     snapshot = data;
     workspace.setSnapshot(data);
     setAttachmentSnapshot(data);
@@ -161,6 +175,7 @@ async function loadNotices() {
     document.querySelector("#stale").hidden = Date.now() - end.getTime() <= 8 * 60 * 60 * 1000;
     keywords.disabled = data.notices.length === 0;
     period.disabled = false;
+    sort.disabled = false;
     excludeRestricted.disabled = false;
     applySearch();
     recommendations.setSnapshot(data);
@@ -172,6 +187,7 @@ async function loadNotices() {
 
 keywords.addEventListener("input", applySearch);
 period.addEventListener("change", applySearch);
+sort.addEventListener("change", applySearch);
 excludeRestricted.addEventListener("change", applySearch);
 preprocessed.addEventListener("input", applySearch);
 download.addEventListener("click", downloadCsv);
