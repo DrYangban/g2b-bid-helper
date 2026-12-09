@@ -160,7 +160,7 @@ def collect_snapshot(service_key, previous, end):
     def fetch_slice(scan):
         first, last, mode = scan
         return fetch_rows(service_key, first, last, page_size=500, max_pages=45, time_limit=300,
-                          extra_params={"inqryDiv": mode}, on_request=on_request)
+                          extra_params={"inqryDiv": mode}, on_request=on_request, retry_transient=True)
 
     with ThreadPoolExecutor(max_workers=3) as executor:
         batches = list(executor.map(fetch_slice, scans))

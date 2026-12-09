@@ -1,8 +1,11 @@
 import unittest
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import requests
 
 from collect_bids import OVERLAP, PARTICIPATION_FIELDS_VERSION, collect_snapshot, kst, merge_notices, windows
+from g2b import fetch_rows
 
 
 NOW = kst("2026-12-09 12:00:00")
@@ -21,6 +24,17 @@ def public(number, revision="000", **fields):
 
 
 class BidCollectionTest(unittest.TestCase):
+    def test_transient_timeout_reuses_the_same_page_and_counts_the_retry(self):
+        good = Mock(status_code=200)
+        good.json.return_value = {"response": {"header": {"resultCode": "00"}, "body": {"totalCount": 1, "items": [row("A")]}}}
+        calls = []
+        with patch("g2b.requests.Session") as session, patch("g2b.sleep"):
+            get = session.return_value.__enter__.return_value.get
+            get.side_effect = [requests.Timeout(), good]
+            self.assertEqual(fetch_rows("unit-only-marker", NOW, NOW, on_request=calls.append, retry_transient=True), [row("A")])
+        self.assertEqual([call.kwargs["params"]["pageNo"] for call in get.call_args_list], [1, 1])
+        self.assertEqual(len(calls), 2)
+
     def test_thirty_korean_calendar_days_cover_all_minutes(self):
         start = kst("2026-11-10 00:00:00")
         parts = list(windows(start, NOW))

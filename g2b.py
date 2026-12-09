@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from itertools import count
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from typing import Callable
 from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit
 from xml.etree import ElementTree
@@ -199,6 +199,7 @@ def fetch_rows(
     time_limit: int | None = None,
     extra_params: dict | None = None,
     on_request: Callable[[str], None] | None = None,
+    retry_transient: bool = False,
 ) -> list[dict]:
     if not timedelta(0) <= end - start < timedelta(days=7):
         raise BidApiError("조회기간은 7일 이내로 설정해 주세요.")
@@ -220,19 +221,24 @@ def fetch_rows(
         for page_number in count(1):
             if (max_pages and page_number > max_pages) or (time_limit and monotonic() - started >= time_limit):
                 raise BidApiError("부가 조회에서 정해진 수집 범위를 초과했습니다.")
-            try:
+            attempts = 3 if retry_transient else 1
+            for attempt in range(attempts):
                 if on_request:
                     on_request(url.rsplit("/", 1)[-1])
-                response = session.get(
-                    url,
-                    params={**params, "pageNo": page_number},
-                    timeout=(5, 20),
-                    allow_redirects=False,
-                )
-            except requests.Timeout:
-                raise BidApiError("응답이 늦어 조회를 마치지 못했습니다. 다시 조회해 주세요.") from None
-            except requests.RequestException:
-                raise BidApiError("공공데이터포털에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.") from None
+                last_attempt = attempt == attempts - 1 or bool(time_limit and monotonic() - started >= time_limit)
+                try:
+                    response = session.get(url, params={**params, "pageNo": page_number}, timeout=(5, 20),
+                                           allow_redirects=False)
+                except requests.Timeout:
+                    if last_attempt:
+                        raise BidApiError("응답이 늦어 조회를 마치지 못했습니다. 다시 조회해 주세요.") from None
+                except requests.RequestException:
+                    if last_attempt:
+                        raise BidApiError("공공데이터포털에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.") from None
+                else:
+                    if last_attempt or response.status_code not in {502, 503, 504}:
+                        break
+                sleep(1 + 2 * attempt)
 
             total, items = _read_page(response)
             if expected_total is None:
