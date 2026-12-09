@@ -8,8 +8,9 @@ on:
         type: boolean
         default: false
   schedule:
-    # 한국시간 매일 00:17, 06:17, 12:17, 18:17
-    - cron: '17 3,9,15,21 * * *'
+    # 한국시간 매일 3시간 간격. 06:19 실행에서 공개 요건 표본도 갱신한다.
+    - cron: '19 0,3,6,9,12,15,18 * * *'
+    - cron: '19 21 * * *'
 
 concurrency:
   group: g2b-pages
@@ -54,10 +55,11 @@ jobs:
           cp "$runtime/pyodide.mjs" "$runtime/pyodide.asm.mjs" "$runtime/pyodide.asm.wasm" \
             "$runtime/pyodide-lock.json" "$runtime/python_stdlib.zip" "$runtime/README.md" _site/vendor/pyodide-314.0.8/
           cp requirement_rules.py _site/
-      - name: Collect public bid notices
+      - name: Collect and merge public bid notices
+        timeout-minutes: 11
         env:
           G2B_SERVICE_KEY: ${{ secrets.G2B_SERVICE_KEY }}
-        run: python collect_bids.py _site/data/bids.json
+        run: python collect_bids.py _site/data/bids.json --from-pages --prior-output "$RUNNER_TEMP/previous-bids.json"
       - name: Install attachment extraction dependencies
         continue-on-error: true
         run: python -m pip install -r requirements-attachments.txt
@@ -66,17 +68,19 @@ jobs:
         timeout-minutes: 5
         env:
           G2B_SERVICE_KEY: ${{ secrets.G2B_SERVICE_KEY }}
-        run: python collect_attachments.py _site/data/bids.json _site/data/attachments.json
+        run: python collect_attachments.py _site/data/bids.json _site/data/attachments.json --prior-bids "$RUNNER_TEMP/previous-bids.json"
       - name: Test attachment and requirement rules
-        run: python -m unittest test_attachments test_requirements
+        run: python -m unittest test_attachments test_requirements test_bid_collection
       - name: Prepare public requirement findings
         continue-on-error: true
         timeout-minutes: 4
         env:
           FRESH_REQUIREMENTS: ${{ inputs.fresh_requirements || false }}
+          RUN_REQUIREMENT_SAMPLE: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '19 21 * * *' }}
         run: |
           options=()
           if [ "$FRESH_REQUIREMENTS" = true ]; then options+=(--fresh); fi
+          if [ "$RUN_REQUIREMENT_SAMPLE" != true ]; then options+=(--cache-only); fi
           python collect_requirements.py _site/data/bids.json _site/data/attachments.json _site/data/requirements.json "${options[@]}"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
