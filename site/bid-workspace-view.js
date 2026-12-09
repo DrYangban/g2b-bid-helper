@@ -4,9 +4,9 @@ import { getRequirementReview } from "./requirement-view.js?v=13";
 import { analyzePublicNotice } from "./requirement-analysis.js?v=13";
 import { addVerifiedAi, categories, dateTime, documentChecklist, documentEvidence, evaluateEligibility, latestNotices,
   noticeKey, noticeVersion, participation, preparationStates, progressOf, publishedEvidence, revisionWarning,
-  statuses } from "./bid-workflow.js?v=13";
+  statuses } from "./bid-workflow.js?v=14";
 import { createWorkspaceStore, kpiColumns, kpiRows } from "./bid-workspace-store.js?v=12";
-import { recordAgentRun, superviseRun } from "./agent-records.js?v=13";
+import { recordAgentRun, superviseRun } from "./agent-records.js?v=14";
 
 const byId = id => document.getElementById(id);
 const make = (tag,text = "",className = "") => {
@@ -365,7 +365,7 @@ export function mountWorkspace(getProfile, aiAction, agentAction) {
       if (workflowButton) buttons.append(workflowButton);
       if (!warning) buttons.append(aiAction(notice));
       const current = latest.get(notice.noticeId);
-      if (current && current.revision > notice.revision) buttons.append(button("최신 차수 검토",()=>open(current)));
+      if (current && !current.closed && current.revision > notice.revision) buttons.append(button("최신 차수 검토",()=>open(current)));
       buttons.append(button("관심 해제",()=>{
         saveRecord(notice,state=>{state.saved=false;});
         renderSaved();
@@ -397,7 +397,7 @@ export function mountWorkspace(getProfile, aiAction, agentAction) {
   renderSaved();
   return {
     actions,renderSaved,
-    setSnapshot(data){hasSnapshot=true;latest=latestNotices(data.notices);renderSaved();},
+    setSnapshot(data){hasSnapshot=true;latest=latestNotices([...data.notices,...(data.noticeStates ?? [])]);renderSaved();},
     agentContext(notice) {
       const record = store.get(notice);
       return {cached:store.currentEvidence(notice),items:record?.version === noticeVersion(notice) ? record.items : [],

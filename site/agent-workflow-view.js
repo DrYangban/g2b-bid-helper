@@ -3,9 +3,9 @@ import { readBidPrice } from "./recommendation-engine.js";
 import { analyzePublicNotice } from "./requirement-analysis.js?v=13";
 import { getRequirementReview } from "./requirement-view.js?v=13";
 import { analyzeWorkflowAi, hasAiSession, memoryPublicReport, setAiSession } from "./ai-service.js?v=13";
-import { causes, roles, runAgentWorkflow, stepLabels } from "./agent-workflow.js?v=13";
-import { categories, dateTime, noticeKey, participation, statuses } from "./bid-workflow.js?v=13";
-import { feedbackColumns, issueStates, workflowColumns, workflowFeedbackRows, workflowKpiRows } from "./agent-records.js?v=13";
+import { causes, roles, runAgentWorkflow, stepLabels } from "./agent-workflow.js?v=14";
+import { categories, dateTime, noticeKey, participation, statuses } from "./bid-workflow.js?v=14";
+import { feedbackColumns, issueStates, workflowColumns, workflowFeedbackRows, workflowKpiRows } from "./agent-records.js?v=14";
 
 const byId = id=>document.getElementById(id);
 function node(tag,text="",className="") {

@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://g2b.go.kr https://www.g2b.go.kr https://g2b-bid-helper-ai.kupaksa.workers.dev; base-uri 'none'; object-src 'none'; form-action 'none'">
-  <meta name="description" content="최근 3일 나라장터 용역 입찰공고를 찾고 CSV로 저장하세요.">
+  <meta name="description" content="마감되지 않은 나라장터 용역 입찰공고를 찾고 CSV로 저장하세요.">
   <title>나라장터 AI 입찰 도우미</title>
   <link rel="stylesheet" href="./styles.css?v=10">
-  <script src="./app.js?v=13" type="module"></script>
+  <script src="./app.js?v=14" type="module"></script>
 </head>
 <body>
   <main class="layout">
     <header class="intro">
       <h1>나라장터 AI 입찰 도우미</h1>
-      <p>한국시간으로 오늘과 앞선 이틀에 등록된 용역 입찰공고를 확인하세요.</p>
+      <p>수집한 나라장터 용역 입찰공고를 마감일까지 확인할 수 있습니다.</p>
       <button id="ai-demo-button" class="attachment-button" type="button">가상 공고 AI 분석 체험</button>
     </header>
 
@@ -33,14 +33,23 @@
         </div>
         <button id="download" class="primary" type="button" disabled>검색 결과 CSV 저장</button>
       </div>
+      <label class="check-control requirement-filter">공고 게시 기간
+        <select id="search-period" disabled>
+          <option value="0">전체 유효 공고</option>
+          <option value="3">최근 3일</option>
+          <option value="7">최근 7일</option>
+          <option value="14">최근 14일</option>
+          <option value="30">최근 30일</option>
+        </select>
+      </label>
       <label class="check-control requirement-filter"><input id="search-preprocessed" type="checkbox" disabled> 사전 분석된 공고만</label>
 
       <dl id="metadata" class="metadata" hidden>
-        <div><dt>등록일시 범위</dt><dd id="window"></dd></div>
+        <div><dt>게시 공고 범위</dt><dd id="window"></dd></div>
         <div><dt>마지막 수집</dt><dd id="collected-at"></dd></div>
       </dl>
       <p id="stale" class="notice" role="status" hidden>
-        마지막 수집 후 8시간이 넘었습니다. 아래에는 마지막으로 받은 공고가 표시됩니다.
+        최신 공고 반영이 지연되고 있습니다. 아래에는 마지막으로 받은 공고가 표시됩니다.
       </p>
       <p id="status" class="status" role="status"></p>
       <noscript><p class="notice">공고를 보려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>

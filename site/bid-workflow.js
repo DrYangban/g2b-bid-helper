@@ -423,6 +423,7 @@ export function latestNotices(notices) {
 export function revisionWarning(saved, latest) {
   if (!latest) return "최신 수집 범위 밖 · 정정·취소 여부를 나라장터에서 확인하세요.";
   if (/취소|삭제/u.test(latest.noticeKind ?? "")) return "최신 공고가 취소 또는 삭제됨 · 참여 보류";
+  if (latest.closed) return "최신 차수 입찰 마감 · 저장한 검토 기록만 표시됩니다.";
   if (latest.revision > saved.revision) return "정정공고 "+latest.revision+"차 · 자격과 준비 항목 재확인 필요";
   if (noticeVersion(latest) !== noticeVersion(saved)) return "같은 차수의 공개 조건이 변경됨 · 재확인 필요";
   return "";

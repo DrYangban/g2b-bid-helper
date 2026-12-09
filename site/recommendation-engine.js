@@ -1,4 +1,5 @@
 import { businessRegions, industries, workFields } from "./industry-catalog.js";
+import { canceledNotice, koreaNoticeTime } from "./notice-search.js";
 
 export const weights = {
   industry: 25, field: 30, keyword: 15, price: 10, region: 8, license: 7, deadline: 5,
@@ -48,24 +49,13 @@ export function readBidPrice(notice) {
   return { value: null, label: "확인 필요" };
 }
 
-function koreaDeadline(value) {
-  const formatted = typeof value === "string" &&
-    value.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/);
-  if (!formatted) return null;
-  const [, date, clock] = formatted;
-  const millis = Date.parse(date + "T" + clock + "+09:00");
-  if (!Number.isFinite(millis)) return null;
-  const localIso = new Date(millis + 9 * 3_600_000).toISOString();
-  return localIso.startsWith(date + "T" + clock) ? millis : null;
-}
-
 export function prepareNotices(notices) {
   const unique = new Map();
   notices.forEach((notice, index) => {
     const key = notice.noticeId ? (notice.type ?? "service") + ":" + notice.noticeId : "row:" + index;
     const old = unique.get(key);
     const revision = Number(notice.revision ?? -1);
-    const cancelled = /^취소/.test(notice.noticeKind ?? "");
+    const cancelled = canceledNotice(notice);
     if (old && (revision < old.revision || (revision === old.revision && old.cancelled))) return;
     unique.set(key, { notice, revision, cancelled });
   });
@@ -77,7 +67,7 @@ export function prepareNotices(notices) {
       notice, cancelled, matches,
       fields: matchableFields.filter((field) => field.normalizedAliases.some(matches)),
       price: readBidPrice(notice),
-      deadline: koreaDeadline(notice["입찰마감일"]),
+      deadline: koreaNoticeTime(notice["입찰마감일"]),
     };
   });
 }

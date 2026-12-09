@@ -1,11 +1,12 @@
 import { cellValue, noticeLink, saveCsv } from "./bid-ui.js";
-import { mountRecommendations } from "./recommendation-view.js?v=13";
-import { mountWorkspace } from "./bid-workspace-view.js?v=13";
-import { mountAgentWorkflow } from "./agent-workflow-view.js?v=13";
+import { mountRecommendations } from "./recommendation-view.js?v=14";
+import { mountWorkspace } from "./bid-workspace-view.js?v=14";
+import { mountAgentWorkflow } from "./agent-workflow-view.js?v=14";
 import { attachmentButton } from "./attachment-view.js?v=13";
 import { setAttachmentSnapshot } from "./attachment-source.js?v=13";
 import { hasPublishedRequirements, requirementButton, setRequirementSnapshot } from "./requirement-view.js?v=13";
 import { aiReportButton } from "./ai-report.js?v=13";
+import { inSearchPeriod } from "./notice-search.js";
 
 const fields = [
   ["공고명", "title"],
@@ -25,6 +26,7 @@ const koreaDateTime = new Intl.DateTimeFormat("ko-KR", {
 
 const keywords = document.querySelector("#keywords");
 const preprocessed = document.querySelector("#search-preprocessed");
+const period = document.querySelector("#search-period");
 const download = document.querySelector("#download");
 const status = document.querySelector("#status");
 const table = document.querySelector("#table-wrap");
@@ -41,6 +43,7 @@ workspace.renderSaved();
 
 let snapshot;
 let matches = [];
+let eligibleCount = 0;
 let page = 0;
 
 function noticeRow(notice) {
@@ -54,6 +57,8 @@ function noticeRow(notice) {
       if (link) cell.append(link);
     } else if (column === "price") {
       cell.textContent = value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    } else if (column === "deadline" && !value) {
+      cell.textContent = "마감일 원문 확인";
     } else {
       cell.textContent = value;
     }
@@ -68,7 +73,7 @@ function noticeRow(notice) {
 }
 
 function renderResults() {
-  const total = snapshot.notices.length;
+  const total = eligibleCount;
   const count = matches.length;
   const pageCount = Math.ceil(count / pageSize);
   table.hidden = count === 0;
@@ -80,18 +85,22 @@ function renderResults() {
   pageNumber.textContent = [page + 1, pageCount].join(" / ");
 
   if (!total) {
-    status.textContent = "이 기간에 등록된 용역 입찰공고가 없습니다.";
+    status.textContent = "선택한 기간에 표시할 용역 입찰공고가 없습니다.";
   } else if (!count) {
-    status.textContent = "키워드에 맞는 공고가 없습니다. 검색어를 지우면 전체 공고를 볼 수 있습니다.";
+    status.textContent = "현재 검색 조건에 맞는 공고가 없습니다. 검색어 또는 게시 기간을 바꿔 보세요.";
   } else {
-    status.textContent = "전체 " + numberFormat.format(total) + "건 중 " +
+    status.textContent = "검색 대상 " + numberFormat.format(total) + "건 중 " +
       numberFormat.format(count) + "건";
   }
 }
 
 function applySearch() {
+  if (!snapshot) return;
   const terms = keywords.value.toLowerCase().split(/[,\s]+/).filter(Boolean);
-  matches = snapshot.notices.filter((notice) => {
+  const now = Date.now();
+  const eligible = snapshot.notices.filter(notice => inSearchPeriod(notice, Number(period.value), now));
+  eligibleCount = eligible.length;
+  matches = eligible.filter((notice) => {
     if (!preprocessed.disabled && preprocessed.checked && !hasPublishedRequirements(notice)) return false;
     if (!terms.length) return true;
     const title = cellValue(notice, "공고명").toLowerCase();
@@ -144,8 +153,9 @@ async function loadNotices() {
       koreaDateTime.format(end) + " (한국시간)";
     document.querySelector("#collected-at").textContent = koreaDateTime.format(collected);
     document.querySelector("#metadata").hidden = false;
-    document.querySelector("#stale").hidden = Date.now() - collected.getTime() <= 8 * 60 * 60 * 1000;
+    document.querySelector("#stale").hidden = Date.now() - end.getTime() <= 8 * 60 * 60 * 1000;
     keywords.disabled = data.notices.length === 0;
+    period.disabled = false;
     applySearch();
     recommendations.setSnapshot(data);
   } catch {
@@ -155,6 +165,7 @@ async function loadNotices() {
 }
 
 keywords.addEventListener("input", applySearch);
+period.addEventListener("change", applySearch);
 preprocessed.addEventListener("input", applySearch);
 download.addEventListener("click", downloadCsv);
 previous.addEventListener("click", () => {
