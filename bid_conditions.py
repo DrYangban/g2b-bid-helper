@@ -79,6 +79,8 @@ def _enrich(item: dict, details: dict) -> dict:
         "noticeId": key[0] if key else None,
         "revision": key[1] if key else None,
         "noticeKind": _text(item.get("ntceKindNm")),
+        "contractMethod": _text(item.get("cntrctCnclsMthdNm")),
+        "bidMethod": _text(item.get("bidMethdNm")),
         "publishedAt": _text(item.get("bidNtceDt")) or _text(item.get("rgstDt")),
         "registeredAt": _text(item.get("rgstDt")),
         "updatedAt": _text(item.get("chgDt")),

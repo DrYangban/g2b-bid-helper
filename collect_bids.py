@@ -18,6 +18,7 @@ from g2b import API_URL, KOREA_TIME, BidApiError, fetch_rows, load_service_key
 
 PUBLIC_DATA = "https://dryangban.github.io/g2b-bid-helper/data/"
 SCHEMA_VERSION = 3
+PARTICIPATION_FIELDS_VERSION = 1
 OVERLAP = timedelta(hours=2)
 HISTORY_DAYS = 30
 BOOTSTRAP_LIMIT = 180
@@ -123,14 +124,19 @@ def write_snapshot(path, data, service_key):
 
 def collect_snapshot(service_key, previous, end):
     horizon = (end - timedelta(days=HISTORY_DAYS - 1)).replace(hour=0, minute=0)
-    incremental = previous.get("schemaVersion") == SCHEMA_VERSION
-    if incremental:
+    has_cursor = previous.get("schemaVersion") == SCHEMA_VERSION
+    incremental = has_cursor and previous.get("participationFieldsVersion") == PARTICIPATION_FIELDS_VERSION
+    cursor = end
+    if has_cursor:
         cursor = kst(previous.get("window", {}).get("end"))
         if not cursor or cursor > end:
             raise BidApiError("이전 게시본의 증분 수집 기준 시각이 올바르지 않습니다.")
+    if incremental:
+        mode = "incremental"
         start = cursor - OVERLAP
         end = min(end, cursor + timedelta(days=6))
     else:
+        mode = "participation-backfill" if has_cursor else "bootstrap"
         start = horizon
 
     counts = Counter()
@@ -148,7 +154,7 @@ def collect_snapshot(service_key, previous, end):
             counts[prefix] += 1
 
     scans = [(first, last, "1") for first, last in windows(start, end)]
-    change_start = start if incremental else end - OVERLAP
+    change_start = cursor - OVERLAP
     scans.extend((first, last, "3") for first, last in windows(change_start, end))
 
     def fetch_slice(scan):
@@ -194,12 +200,13 @@ def collect_snapshot(service_key, previous, end):
     first_visible = min((date for date in published if date), default=horizon)
     return {
         "schemaVersion": SCHEMA_VERSION,
+        "participationFieldsVersion": PARTICIPATION_FIELDS_VERSION,
         "noticeTypes": list(NOTICE_TYPES),
         "collectedAt": datetime.now(KOREA_TIME).isoformat(timespec="seconds"),
         "window": {"start": first_visible.isoformat(), "end": end.isoformat()},
         "scanWindow": {"start": scan_start.isoformat(), "end": end.isoformat()},
         "conditionCoverage": coverage,
-        "collection": {"mode": "incremental" if incremental else "bootstrap",
+        "collection": {"mode": mode,
                        "from": start.isoformat(), "queries": len(scans), "apiRequests": dict(counts),
                        "rows": sum(map(len, batches)), "uniqueUpdates": len(current), "searchable": len(notices),
                        "verifiedDeadline": len(notices) - unverified, "unverifiedDeadline": unverified, "closedStates": len(states)},

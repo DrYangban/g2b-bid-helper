@@ -2,7 +2,7 @@ import unittest
 from datetime import timedelta
 from unittest.mock import patch
 
-from collect_bids import OVERLAP, collect_snapshot, kst, merge_notices, windows
+from collect_bids import OVERLAP, PARTICIPATION_FIELDS_VERSION, collect_snapshot, kst, merge_notices, windows
 
 
 NOW = kst("2026-12-09 12:00:00")
@@ -48,7 +48,8 @@ class BidCollectionTest(unittest.TestCase):
         cursor = kst("2026-12-07 06:00:00")
         old = public("ALREADY")
         old["conditions"] = {"permittedRegions": ["전남"]}
-        previous = {"schemaVersion": 3, "window": {"end": cursor.isoformat()}, "notices": [old]}
+        previous = {"schemaVersion": 3, "participationFieldsVersion": PARTICIPATION_FIELDS_VERSION,
+                    "window": {"end": cursor.isoformat()}, "notices": [old]}
 
         def fetch(_, start, end, **options):
             mode = options["extra_params"]["inqryDiv"]
@@ -65,6 +66,28 @@ class BidCollectionTest(unittest.TestCase):
         result = {x["noticeId"]: x for x in snapshot["notices"]}
         self.assertEqual(result["NEW"]["revision"], "001")
         self.assertEqual(result["ALREADY"]["conditions"]["permittedRegions"], ["전남"])
+
+    def test_missing_participation_fields_trigger_one_backfill_without_losing_active_notices(self):
+        cursor = NOW - timedelta(hours=2)
+        previous = {"schemaVersion": 3, "window": {"end": cursor.isoformat()},
+                    "notices": [public("OLDER", posted="2026-09-01 12:00:00"), public("MUSEUM")]}
+        museum = {**row("MUSEUM"), "bidMethdNm": "전자입찰", "cntrctCnclsMthdNm": "제한경쟁"}
+
+        def fetch(_, start, end, **options):
+            if options["extra_params"]["inqryDiv"] == "3":
+                self.assertEqual(start, cursor - OVERLAP)
+                return []
+            return [museum] if start <= kst(museum["rgstDt"]) <= end else []
+
+        with patch("collect_bids.fetch_rows", side_effect=fetch), patch("collect_bids._lookup_conditions", return_value=(
+            {"regions": {}, "licenses": {}}, {})):
+            snapshot = collect_snapshot("unit-only-marker", previous, NOW)
+        self.assertEqual(snapshot["collection"]["mode"], "participation-backfill")
+        self.assertEqual(snapshot["participationFieldsVersion"], PARTICIPATION_FIELDS_VERSION)
+        result = {notice["noticeId"]: notice for notice in snapshot["notices"]}
+        self.assertEqual(set(result), {"MUSEUM", "OLDER"})
+        self.assertEqual(result["MUSEUM"]["contractMethod"], "제한경쟁")
+        self.assertEqual(result["MUSEUM"]["bidMethod"], "전자입찰")
 
 
 if __name__ == "__main__":
